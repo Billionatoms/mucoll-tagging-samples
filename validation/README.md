@@ -5,6 +5,7 @@ Run them after changing LCTuple or the steering, and on a few files of every new
 
 | Script | What it checks | Needs |
 |---|---|---|
+| `check_sim_outputs.py` | Sim files of a generated sample, before the reco: every expected index has its `.slcio` and provenance `.json`, with the event count its generator file gives; no leftover `.part` files; which commits, steering, image and hosts made them | Python 3 only |
 | `scan_mcparticles_slcio.py` | In the sim or reco files themselves: are the generator particles first in the `MCParticle` collection, and are there fewer than the LCTuple cap? | pyLCIO (container) |
 | `scan_mcparticles_ntuple.py` | In the ntuples: is the generator record cut short by the cap (`MCParticleMaxParticles`)? | ROOT with RDataFrame |
 | `check_jet_constituents.C` | Jet constituents: stale track uncertainties on neutrals, charged constituents without a track, largest jet against the 200 limit, charge values | ROOT |
@@ -12,6 +13,10 @@ Run them after changing LCTuple or the steering, and on a few files of every new
 | `in_container.sh` | Runs any command inside the MuSIC container, using the site config | apptainer or singularity |
 
 ## Examples
+
+    # sim files of a generated sample, indices 0-3999 (prints the indices to redo)
+    python3 validation/check_sim_outputs.py \
+        /mnt/lustre/scratch/epp/$USER/new_mucoll_samples/s-channel/dijets/cc_dijets --range 0-3999
 
     # generator particles in the reco files (inside the container)
     MTS_SITE=local validation/in_container.sh python3 validation/scan_mcparticles_slcio.py \
