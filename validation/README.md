@@ -44,6 +44,18 @@ particle after a Geant4 one; largest generator record 236, 227 and 266 particles
 
 So the default cap of 1000 is too low for `m1000_5000`: set `MCParticleMaxParticles` higher for that bin.
 
+**Generator record of the generated samples** (first gen file, 10k events each, counted from the HepMC3
+event headers, which match the generator particles in the ntuple event by event):
+
+| sample | median | 99% | largest | events over 1000 |
+|---|---|---|---|---|
+| tc_signal | 623 | 1350 | 2017 | 9.3% |
+| bb_schannel | 592 | 1360 | 2030 | 8.5% |
+| cc_schannel | 590 | 1357 | 2308 | 8.6% |
+
+The steering sets the cap to 3000 since 16 Nov 2026. Check a new production with
+`scan_mcparticles_ntuple.py --cap 3000`: it should report no truncated events.
+
 **Jet constituents**, cc `m1000_5000`, 100 files: largest jet 141 constituents; no charged constituent
 without a track; stale uncertainties on neutrals 77.7% with the unfixed LCTuple, 0% with the fixed one.
 

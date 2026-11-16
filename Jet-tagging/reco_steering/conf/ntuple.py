@@ -21,6 +21,7 @@ MyLCTuple.Parameters = {
     "LCRelationPrefixes": [],
     "LCRelationwithPFOCollections": [],
     "MCParticleCollection": [ "MCParticle" ],
+    "MCParticleMaxParticles": ["3000"],  # LCTuple default 1000 truncates ~9% of 10 TeV s-channel/tc events
     "MCParticleNotReco": [],
     "RecoParticleCollection": [ "PFOfromTracks_cone" ],
     "SimCalorimeterHitCollection": [],
@@ -76,6 +77,7 @@ TrueJets.OutputLevel = DEBUG
 TrueJets.ProcessorType = "LCTuple"
 TrueJets.Parameters = {
     "MCParticleCollection": ["MCParticle"],
+    "MCParticleMaxParticles": ["3000"],  # LCTuple default 1000 truncates ~9% of 10 TeV s-channel/tc events
     "JetCollection": ["GenJet_VLC"],
     "WriteJetCollectionParameters": ["true"],
     "JetCollectionDaughtersParameters": ["true"],

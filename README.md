@@ -32,6 +32,20 @@ the coil gap, so a charged hadron's HCAL shower is left as a neutral hadron and 
 would double count. Anything reconstructed with commit `70023c4` in place used the changed tracking and
 does not match the other samples.
 
+**MC particles in the ntuple: the cap is 3000, not the LCTuple default of 1000.** LCTuple stores the
+first `MCParticleMaxParticles` entries of `MCParticle`, generator particles first and Geant4 secondaries
+after them. The 10 TeV s-channel and tc events have larger generator records than the VBF samples:
+over 10,000 events of the first gen file, the median is 590 to 620 particles, 8.5 to 9.3% of the events
+have more than 1000 and the largest has 2308 (cc). With a cap of 1000, about 2.6% of the stable charged
+particles from $b$-hadron decays in bb events were cut from the ntuple. Since 16 Nov 2026 the cap is
+3000 on `TrueJets`, the tree that holds the MC block, in both `conf/ntuple.py` (used by the reco) and
+`ntuple_only.py`, and on the unused `MyLCTuple`. Only the stored MC block changes: on 100 tc events
+the first 1000 MC entries and every other readable branch are identical to the 1000 cap,
+and the files grow from about 1.4 to 3.6 MB per 25 events. The reco files keep `MCParticle`, so older
+ntuples are brought up to date with `--mode ntuple`, without rerunning the reco. The VBF training ntuples
+(`ntuple_v2`) were made with the cap at 1000; there it truncates only `m1000_5000` (29 to 88 events in
+100k, see `validation/README.md`).
+
 The container ships a precompiled LCTuple from the `music10Tev` branch (around tag `MuSICv2-pre03`).
 The fork fixes bugs in that branch; the rebuilt library replaces the container one at run time
 via `MARLIN_DLL`.
