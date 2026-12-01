@@ -95,6 +95,28 @@ The s-channel dijets (`bb_schannel`, `cc_schannel`, `qq_schannel`) and the $\mu^
 signal (`tc_signal`) are generated and simulated here, then go through the same reco and ntuple
 chain with mass bin `incl`. See `generation/README.md`.
 
+### From generator files to reco and ntuples in one job
+
+`scripts/run_chain.sh` runs sim -> reco -> ntuple for one chunk of 25 generated events and keeps
+only the reco and ntuple files: a 25-event sim file is 6-7 GB, the reco and ntuple about 0.1 GB.
+It calls the two existing steps unchanged, `scripts/run_sim.sh` and `scripts/run_job.sh --mode reco`,
+with the sim file in a temporary folder between them, and deletes the sim file once the reco and
+ntuple are published. The sim provenance (seeds, input file and checksum) is kept as
+`reco/sim_<q>_incl_NNNNN.json`. If the reco fails, the sim file stays and a rerun starts from the
+reco. Chunk `i` is events `25*(i mod 400)` to `25*(i mod 400)+24` of generator file `i / 400`.
+
+    MTS_SITE=local scripts/run_chain.sh tc_signal 0 --nevt 1 --gen-dir <folder with gen_tc_incl_0000.*>
+    batch/slurm/submit_chain.sh tc_signal --range 0-399 --dry-run      # Artemis, generator file 0
+    batch/slurm/submit_chain.sh bb_schannel --range 0-39 \
+        --gen-dir /research/futurecollider/muoncollider/mucoll_samples/MuSIC_v2_10TeV_samples/s-channel_samples/bb_dijets/gen
+
+The generator files are read from the site's `GEN_ROOT/<sample dir>/gen/`, or from `--gen-dir`.
+On Artemis the submitter puts the work directories (`SCRATCH_ROOT`) and the sim file between the
+steps (`CHAIN_TMP`) on Lustre, because a chunk needs room for two copies of its sim file while it
+runs. Each task asks for 4 CPU, 16 GB and 8 h; time a few chunks before submitting thousands. If
+`config/site.local.env` sets `DATA_ROOT`, `GEN_ROOT`, `OUT_ROOT` or `BINDS`, write it as
+`VAR="${VAR:-...}"` so the chain can point them elsewhere.
+
 ## Licence
 
 GPL-3.0, matching LCTuple.
