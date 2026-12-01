@@ -18,6 +18,13 @@
 #     --nevt N             events to process (default -1 = all)
 #     --force              redo even if the outputs already exist
 #     --keep-workdir       keep the scratch work directory for debugging
+#     --min-ndf N          MinNdf of FilterTrk_jets (the reco default is 17, i.e.
+#                          ndf >= 18). Outputs go to reco_minndfN/ and
+#                          ntuples_minndfN/ (recoSig_minndfN/ and <ntuple>_minndfN/
+#                          for the official samples), never over the nominal files;
+#                          with --mode ntuple it reads reco_minndfN/.
+#     --sim-dir DIR        reco mode: read sim_<stem>.slcio from DIR instead of
+#                          $DATA_ROOT/<sample dir>/sim, e.g. the copies on /research
 #
 # Paths come from config/sites/$MTS_SITE.env; any of DATA_ROOT, RECO_ROOT,
 # OUT_ROOT may be a local path or a root:// URL. Under each root an official
@@ -37,14 +44,16 @@ set -euo pipefail
 MTS_TAG=job
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 
-MODE=reco; NEVT=-1; FORCE="${FORCE:-0}"; KEEP_WORKDIR="${KEEP_WORKDIR:-0}"; POS=()
+MODE=reco; NEVT=-1; FORCE="${FORCE:-0}"; KEEP_WORKDIR="${KEEP_WORKDIR:-0}"; MIN_NDF=""; SIM_DIR=""; POS=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --mode) MODE="$2"; shift 2 ;;
     --nevt) NEVT="$2"; shift 2 ;;
     --force) FORCE=1; shift ;;
     --keep-workdir) KEEP_WORKDIR=1; shift ;;
-    -h|--help) sed -n '2,31p' "$0"; exit 0 ;;
+    --min-ndf) MIN_NDF="$2"; shift 2 ;;
+    --sim-dir) SIM_DIR="$2"; shift 2 ;;
+    -h|--help) sed -n '2,39p' "$0"; exit 0 ;;
     -*) die "unknown option $1" ;;
     *) POS+=("$1"); shift ;;
   esac
@@ -53,6 +62,8 @@ done
 SAMPLE="${POS[0]}"; MASS="${POS[1]}"; INDEX="${POS[2]}"
 [[ "$MODE" == reco || "$MODE" == ntuple ]] || die "--mode must be reco or ntuple"
 [[ "$INDEX" =~ ^[0-9]+$ ]] || die "index must be a number"
+[[ -z "$MIN_NDF" || "$MIN_NDF" =~ ^[0-9]+$ ]] || die "--min-ndf must be a number"
+[[ -z "$SIM_DIR" || "$MODE" == reco ]] || die "--sim-dir is for --mode reco"
 
 mts_load_site
 mts_check_sample "$SAMPLE" "$MASS"
@@ -61,11 +72,14 @@ SUFFIX="$(printf '%05d' "$((10#$INDEX))")"
 STEM="${Q}_${MASS}_${SUFFIX}"
 mts_sample_dirs "$SAMPLE" "$MASS"
 BIN="$SAMPLE_DIR"
+if [[ -n "$MIN_NDF" ]]; then
+  RECO_SUBDIR+="_minndf${MIN_NDF}"; TUPLE_SUBDIR+="_minndf${MIN_NDF}"
+fi
 
 OUT_TUPLE="$OUT_ROOT/$BIN/$TUPLE_SUBDIR/tuples_${STEM}.root"
 if [[ "$MODE" == reco ]]; then
   STEER_FILE=reco_steer_jets.py
-  INPUT="$DATA_ROOT/$BIN/sim/sim_${STEM}.slcio"
+  INPUT="${SIM_DIR:-$DATA_ROOT/$BIN/sim}/sim_${STEM}.slcio"
   OUT_RECO="$OUT_ROOT/$BIN/$RECO_SUBDIR/reco_${STEM}.slcio"
 else
   STEER_FILE=ntuple_only.py
@@ -75,6 +89,7 @@ fi
 
 echo "========================================================================"
 info "site $MTS_SITE | mode $MODE | $BIN | index $SUFFIX | nevt $NEVT | host $(hostname)"
+[[ -n "$MIN_NDF" ]] && info "MinNdf : $MIN_NDF (FilterTrk_jets; default 17)"
 info "input  : $INPUT"
 info "ntuple : $OUT_TUPLE"
 [[ -n "$OUT_RECO" ]] && info "reco   : $OUT_RECO"
@@ -108,6 +123,7 @@ fi
 # --- run -----------------------------------------------------------------------
 ARGS="--input '$IN_LOCAL' --tupleout '$WORK/tuples.root' --nevt $NEVT"
 [[ "$MODE" == reco ]] && ARGS+=" --overlay $OVERLAY --output '$WORK/reco.slcio' --root '$WORK/aida'"
+[[ "$MODE" == reco && -n "$MIN_NDF" ]] && ARGS+=" --min-ndf $MIN_NDF"
 
 START=$(date +%s)
 set +e
@@ -140,7 +156,8 @@ cat > "$WORK/provenance.json" <<EOF
  "repo_commit": "$(mts_git_desc "$MTS_REPO")",
  "lctuple_commit": "$(mts_bi lctuple_commit)", "lctuple_describe": "$(mts_bi lctuple_describe)",
  "lctuple_built_at": "$(mts_bi built_at)",
- "image": "$IMAGE", "image_sha256": "$(mts_bi image_sha256)", "overlay": "$OVERLAY"}
+ "image": "$IMAGE", "image_sha256": "$(mts_bi image_sha256)", "overlay": "$OVERLAY",
+ "min_ndf": ${MIN_NDF:-17}}
 EOF
 cat > "$WORK/check.py" <<'EOF'
 import json, sys, ROOT

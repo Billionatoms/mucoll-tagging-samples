@@ -86,6 +86,16 @@ Jobs refuse to run if the LCTuple build does not match the pinned submodule comm
 whose outputs already exist (`--force` to redo), validate the ntuple before publishing it, and stamp
 it with a `mts_provenance` TNamed (repo and LCTuple commits, image hash, input, date).
 
+**Looser jet-track filter (`--min-ndf N`).** `FilterTrk_jets`, the track filter before Pandora,
+keeps tracks with ndf > `MinNdf`; the default 17 means ndf >= 18, about 9 hits. `run_job.sh` and
+`batch/slurm/submit.sh` take `--min-ndf N` to change it for a study, and write to `reco_minndfN/`
+and `ntuples_minndfN/` next to the nominal folders, so nominal files are never overwritten. The
+value is recorded as `min_ndf` in the ntuple's `mts_provenance`. `--sim-dir DIR` reads the sim
+files from another folder, e.g. the copies on /research:
+
+    batch/slurm/submit.sh bb_schannel incl --range 0-39 --min-ndf 15 \
+        --sim-dir /research/futurecollider/muoncollider/mucoll_samples/MuSIC_v2_10TeV_samples/s-channel_samples/bb_dijets/sim
+
 Checks for the outputs (generator record truncation, stale values, file-to-file comparison) are in
 `validation/`, see `validation/README.md`.
 

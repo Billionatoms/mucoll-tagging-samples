@@ -76,6 +76,16 @@ parser.add_argument(
     default="tuples.root",
 )
 
+# FilterTracks applies MinNdf as a strict inequality (ndf > MinNdf). The upstream
+# value 17 means ndf >= 18, about 9 hits at 2 per hit. Lower values are for the
+# looser-track studies only (30 Nov 2026 meeting: ndf >= 16 or >= 14, no lower).
+parser.add_argument(
+    "--min-ndf",
+    help="MinNdf of FilterTrk_jets, the track filter before Pandora (default 17)",
+    type=int,
+    default=17,
+)
+
 the_args = parser.parse_known_args()[0]
 
 algList = []
@@ -166,7 +176,7 @@ FilterTrk_jets.Parameters = {
     "NHitsTotal": ["3"], # Minimum number of hits on track
     "MaxHoles": ["5"], # maximum number of holes
     "MaxOutliers": ["20"],
-    "MinNdf": ["17"], # minimum value for ndf
+    "MinNdf": [ str(the_args.min_ndf) ], # minimum value for ndf (default 17, see --min-ndf)
     "OutputTrackCollectionName": [ TRK_FILTER ],
     "NNmethod": [""],
 }
