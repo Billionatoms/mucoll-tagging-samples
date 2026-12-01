@@ -86,6 +86,15 @@ parser.add_argument(
     default=17,
 )
 
+# Truth-linked output for tracking studies only: keep the SimTrackerHits (so the
+# digitised-hit relations *_rel can be followed to the MCParticles) and the CKF seeds
+# (SeedTracks). Both are dropped by default; the files grow accordingly.
+parser.add_argument(
+    "--keep-truth",
+    help="keep SimTrackerHit collections and SeedTracks in the output slcio",
+    action="store_true",
+)
+
 the_args = parser.parse_known_args()[0]
 
 algList = []
@@ -142,6 +151,9 @@ LCIOWriter_all.Parameters = {
     "LCIOOutputFile": [ the_args.output ],
     "LCIOWriteMode": ["WRITE_NEW"]
 }
+if the_args.keep_truth:
+    LCIOWriter_all.Parameters["DropCollectionNames"] = []
+    LCIOWriter_all.Parameters["DropCollectionTypes"] = ['SimCalorimeterHit']
 
 #### reduced version
 LCIOWriter_light = MarlinProcessorWrapper("LCIOWriter_light")

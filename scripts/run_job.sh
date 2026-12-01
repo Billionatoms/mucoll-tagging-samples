@@ -25,6 +25,10 @@
 #                          with --mode ntuple it reads reco_minndfN/.
 #     --sim-dir DIR        reco mode: read sim_<stem>.slcio from DIR instead of
 #                          $DATA_ROOT/<sample dir>/sim, e.g. the copies on /research
+#     --keep-truth         reco mode: keep the SimTrackerHits and the CKF seeds
+#                          (SeedTracks) in the reco slcio, for truth-linked tracking
+#                          studies. Outputs go to reco[_minndfN]_truth/ and
+#                          ntuples[_minndfN]_truth/; the files are larger.
 #
 # Paths come from config/sites/$MTS_SITE.env; any of DATA_ROOT, RECO_ROOT,
 # OUT_ROOT may be a local path or a root:// URL. Under each root an official
@@ -44,7 +48,7 @@ set -euo pipefail
 MTS_TAG=job
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 
-MODE=reco; NEVT=-1; FORCE="${FORCE:-0}"; KEEP_WORKDIR="${KEEP_WORKDIR:-0}"; MIN_NDF=""; SIM_DIR=""; POS=()
+MODE=reco; NEVT=-1; FORCE="${FORCE:-0}"; KEEP_WORKDIR="${KEEP_WORKDIR:-0}"; MIN_NDF=""; SIM_DIR=""; KEEP_TRUTH=0; POS=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --mode) MODE="$2"; shift 2 ;;
@@ -53,7 +57,8 @@ while [[ $# -gt 0 ]]; do
     --keep-workdir) KEEP_WORKDIR=1; shift ;;
     --min-ndf) MIN_NDF="$2"; shift 2 ;;
     --sim-dir) SIM_DIR="$2"; shift 2 ;;
-    -h|--help) sed -n '2,39p' "$0"; exit 0 ;;
+    --keep-truth) KEEP_TRUTH=1; shift ;;
+    -h|--help) sed -n '2,43p' "$0"; exit 0 ;;
     -*) die "unknown option $1" ;;
     *) POS+=("$1"); shift ;;
   esac
@@ -64,6 +69,7 @@ SAMPLE="${POS[0]}"; MASS="${POS[1]}"; INDEX="${POS[2]}"
 [[ "$INDEX" =~ ^[0-9]+$ ]] || die "index must be a number"
 [[ -z "$MIN_NDF" || "$MIN_NDF" =~ ^[0-9]+$ ]] || die "--min-ndf must be a number"
 [[ -z "$SIM_DIR" || "$MODE" == reco ]] || die "--sim-dir is for --mode reco"
+[[ "$KEEP_TRUTH" == 0 || "$MODE" == reco ]] || die "--keep-truth is for --mode reco"
 
 mts_load_site
 mts_check_sample "$SAMPLE" "$MASS"
@@ -74,6 +80,9 @@ mts_sample_dirs "$SAMPLE" "$MASS"
 BIN="$SAMPLE_DIR"
 if [[ -n "$MIN_NDF" ]]; then
   RECO_SUBDIR+="_minndf${MIN_NDF}"; TUPLE_SUBDIR+="_minndf${MIN_NDF}"
+fi
+if [[ "$KEEP_TRUTH" == 1 ]]; then
+  RECO_SUBDIR+="_truth"; TUPLE_SUBDIR+="_truth"
 fi
 
 OUT_TUPLE="$OUT_ROOT/$BIN/$TUPLE_SUBDIR/tuples_${STEM}.root"
@@ -124,6 +133,7 @@ fi
 ARGS="--input '$IN_LOCAL' --tupleout '$WORK/tuples.root' --nevt $NEVT"
 [[ "$MODE" == reco ]] && ARGS+=" --overlay $OVERLAY --output '$WORK/reco.slcio' --root '$WORK/aida'"
 [[ "$MODE" == reco && -n "$MIN_NDF" ]] && ARGS+=" --min-ndf $MIN_NDF"
+[[ "$KEEP_TRUTH" == 1 ]] && ARGS+=" --keep-truth"
 
 START=$(date +%s)
 set +e
@@ -157,7 +167,7 @@ cat > "$WORK/provenance.json" <<EOF
  "lctuple_commit": "$(mts_bi lctuple_commit)", "lctuple_describe": "$(mts_bi lctuple_describe)",
  "lctuple_built_at": "$(mts_bi built_at)",
  "image": "$IMAGE", "image_sha256": "$(mts_bi image_sha256)", "overlay": "$OVERLAY",
- "min_ndf": ${MIN_NDF:-17}}
+ "min_ndf": ${MIN_NDF:-17}, "keep_truth": $([[ "$KEEP_TRUTH" == 1 ]] && echo true || echo false)}
 EOF
 cat > "$WORK/check.py" <<'EOF'
 import json, sys, ROOT

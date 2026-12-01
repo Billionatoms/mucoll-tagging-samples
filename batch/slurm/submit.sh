@@ -12,6 +12,8 @@
 #     --min-ndf N            MinNdf of FilterTrk_jets (default 17); outputs go to
 #                            reco_minndfN/ and ntuples_minndfN/ (see run_job.sh)
 #     --sim-dir DIR          reco: read the sim files from DIR (one sample only)
+#     --keep-truth           reco: keep SimTrackerHits and seeds (see run_job.sh);
+#                            outputs in reco[_minndfN]_truth/
 #     --site S               site config (default artemis)
 #     --dry-run              print the sbatch commands only
 #   Extra sbatch options can be passed in SBATCH_EXTRA, e.g.
@@ -25,7 +27,7 @@ set -euo pipefail
 MTS_TAG=slurm
 source "$(dirname "${BASH_SOURCE[0]}")/../../scripts/common.sh"
 
-MODE=reco; RANGE=0-3999; MAXRUN=100; NEVT=-1; SITE=artemis; DRY=0; MIN_NDF=""; SIM_DIR=""; POS=()
+MODE=reco; RANGE=0-3999; MAXRUN=100; NEVT=-1; SITE=artemis; DRY=0; MIN_NDF=""; SIM_DIR=""; KEEP_TRUTH=0; POS=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --mode) MODE="$2"; shift 2 ;;
@@ -34,9 +36,10 @@ while [[ $# -gt 0 ]]; do
     --nevt) NEVT="$2"; shift 2 ;;
     --min-ndf) MIN_NDF="$2"; shift 2 ;;
     --sim-dir) SIM_DIR="$2"; shift 2 ;;
+    --keep-truth) KEEP_TRUTH=1; shift ;;
     --site) SITE="$2"; shift 2 ;;
     --dry-run) DRY=1; shift ;;
-    -h|--help) sed -n '2,23p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,25p' "$0"; exit 0 ;;
     -*) die "unknown option $1" ;;
     *) POS+=("$1"); shift ;;
   esac
@@ -71,11 +74,11 @@ LOGDIR="$MTS_REPO/logs/slurm"; mkdir -p "$LOGDIR"
 for s in "${samples[@]}"; do
   for m in "${masses[@]}"; do
     mts_check_sample "$s" "$m"
-    tag="${MODE}${MIN_NDF:+_minndf$MIN_NDF}"
+    tag="${MODE}${MIN_NDF:+_minndf$MIN_NDF}$([[ "$KEEP_TRUTH" == 1 ]] && echo _truth)"
     cmd=(sbatch --job-name="mts_${tag}_${s%%_*}_${m}" --array="${RANGE}%${MAXRUN}"
          --nodes=1 --ntasks=1 "${RES[@]}"
          --output="$LOGDIR/${tag}_${s}_${m}_%A_%a.out" --error="$LOGDIR/${tag}_${s}_${m}_%A_%a.err"
-         --export="ALL,MTS_REPO_DIR=$MTS_REPO,MTS_SITE=$SITE,MTS_SAMPLE=$s,MTS_MASS=$m,MTS_MODE=$MODE,MTS_NEVT=$NEVT,MTS_MIN_NDF=$MIN_NDF,MTS_SIM_DIR=$SIM_DIR"
+         --export="ALL,MTS_REPO_DIR=$MTS_REPO,MTS_SITE=$SITE,MTS_SAMPLE=$s,MTS_MASS=$m,MTS_MODE=$MODE,MTS_NEVT=$NEVT,MTS_MIN_NDF=$MIN_NDF,MTS_SIM_DIR=$SIM_DIR,MTS_KEEP_TRUTH=$KEEP_TRUTH"
          ${SBATCH_EXTRA:-} "$MTS_REPO/batch/slurm/job.sh")
     if [[ "$DRY" == 1 ]]; then echo "${cmd[*]}"; else "${cmd[@]}"; fi
   done

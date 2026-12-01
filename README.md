@@ -96,6 +96,13 @@ files from another folder, e.g. the copies on /research:
     batch/slurm/submit.sh bb_schannel incl --range 0-39 --min-ndf 15 \
         --sim-dir /research/futurecollider/muoncollider/mucoll_samples/MuSIC_v2_10TeV_samples/s-channel_samples/bb_dijets/sim
 
+**Truth-linked reco (`--keep-truth`).** For tracking studies, `run_job.sh` and `batch/slurm/submit.sh`
+take `--keep-truth`, which keeps the `SimTrackerHit` collections and the CKF seeds (`SeedTracks`) that
+the reco otherwise drops. With them the `<Subsystem>_rel` relations lead from every digitised hit to
+its `MCParticle`. The outputs go to `reco[_minndfN]_truth/` and `ntuples[_minndfN]_truth/`; a
+5-event s-channel $b\bar{b}$ file is 7.8 MB. `SeedTracks` hold only the seed parameters, no hits; each
+seed gives one `AllTracks` candidate, which keeps the seed's hits.
+
 Checks for the outputs (generator record truncation, stale values, file-to-file comparison) are in
 `validation/`, see `validation/README.md`.
 
