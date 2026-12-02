@@ -95,6 +95,18 @@ parser.add_argument(
     action="store_true",
 )
 
+# Seed-layer pilot (2 Dec 2026 meeting): let the first CKF pass seed also from the
+# inner-tracker barrel layers inside 360 or 560 mm, keeping the vertex layers. Only
+# the seeding changes; the filter before Pandora stays as it is. Default: vertex only.
+parser.add_argument(
+    "--seed-rmax",
+    help="seed-layer pilot: CKFTrackingNoIl also seeds from the IT barrel layers inside "
+         "360 or 560 mm (default: vertex layers only, RMax 150)",
+    type=int,
+    choices=[360, 560],
+    default=None,
+)
+
 the_args = parser.parse_known_args()[0]
 
 algList = []
@@ -154,6 +166,53 @@ LCIOWriter_all.Parameters = {
 if the_args.keep_truth:
     LCIOWriter_all.Parameters["DropCollectionNames"] = []
     LCIOWriter_all.Parameters["DropCollectionTypes"] = ['SimCalorimeterHit']
+
+# Seed-layer pilot (--seed-rmax). ACTS ids and radii are those the image's ACTSTracking
+# builds for MuSIC_v2: IT barrel 164 mm = volume 17 layer 2, 354 mm = 17:4 (both
+# |z| <= 481.6 mm), 554 mm = 20:2 (its own volume, |z| <= 692.3 mm). Sensor radii
+# reach 167.2, 356.8 and 556.7 mm (staggered modules). What else has to move with RMax:
+#  - DeltaRMaxTop/Bottom are the real doublet windows. 101/164/354 seeds need a top
+#    window of 193 mm (bottom 66, already inside 80); 164/354/554 need top 203 and
+#    bottom 193.
+#  - DeltaRMax is not a doublet cut but sets the phi bin width; kept at the largest
+#    window so a +-1 bin search still covers the bend between seed layers.
+#  - DeltaRMinTop 2 -> 5: the IT modules are staggered by 2.5 mm, so with 2 two hits
+#    on overlapping modules of one layer can form a top doublet. The vertex barrel
+#    layers are at least 8.5 mm apart in r, so their doublets are not affected.
+#  - phiTopBinLen/phiBottomBinLen 1 -> 2 (360) or 3 (560): with RMax and DeltaRMax this
+#    large the ACTS phi bins get coarse (19 or 15 instead of 44), and with the +-1 bin
+#    search prompt 1-4 GeV tracks lose every seed. The nominal setup gives identical
+#    output with +-1, +-2 and +-3 bins (2 tc events).
+# Local check, 2 Dec 2026, 10 tc events (file 0), particles owning a SiTracks_Filtered
+# track against the nominal reco (583): 360 -> 612 (40 gained, mostly 27-850 GeV, 11
+# lost, mostly < 1.3 GeV); 560 -> 578 (the same 40 gained, but 45 prompt tracks lost,
+# nearly all < 3 GeV; 85 lost with +-2 bins). The 560 loss is not understood yet.
+#  - ZMax 500 -> 700 for 560 only: the 554 mm layer reaches |z| = 692.3 mm.
+#  - RMax at MinPt 500 MeV and 5 T must stay <= 667 mm, or the ACTS grid throws.
+# CollisionRegion (3.5), ImpactMax (3), MinPt (500) and the IT endcaps stay out of
+# this pilot: with 3.5 mm only outer seeds above a few GeV pass the z-origin cut.
+SEED_PILOT = {
+    360: {"layers": ["17", "2", "17", "4"],
+          "SeedFinding_RMax": "360", "SeedFinding_DeltaRMax": "200",
+          "SeedFinding_DeltaRMaxTop": "200", "SeedFinding_DeltaRMaxBottom": "80",
+          "SeedFinding_DeltaRMinTop": "5", "SeedFinding_ZMax": "500",
+          "SeedFinding_phiTopBinLen": "2", "SeedFinding_phiBottomBinLen": "2"},
+    560: {"layers": ["17", "2", "17", "4", "20", "2"],
+          "SeedFinding_RMax": "560", "SeedFinding_DeltaRMax": "210",
+          "SeedFinding_DeltaRMaxTop": "210", "SeedFinding_DeltaRMaxBottom": "200",
+          "SeedFinding_DeltaRMinTop": "5", "SeedFinding_ZMax": "700",
+          "SeedFinding_phiTopBinLen": "3", "SeedFinding_phiBottomBinLen": "3"},
+}
+if the_args.seed_rmax is not None:
+    pilot = SEED_PILOT[the_args.seed_rmax]
+    CKFTrackingNoIl.Parameters["SeedingLayers"] = (
+        list(CKFTrackingNoIl.Parameters["SeedingLayers"]) + pilot["layers"])
+    for key, value in pilot.items():
+        if key != "layers":
+            CKFTrackingNoIl.Parameters[key] = [value]
+    print(f"[seed pilot] CKFTrackingNoIl seeds inside {the_args.seed_rmax} mm: "
+          + ", ".join(f"{k}={CKFTrackingNoIl.Parameters[k]}" for k in
+                      ["SeedingLayers"] + [k for k in pilot if k != "layers"]))
 
 #### reduced version
 LCIOWriter_light = MarlinProcessorWrapper("LCIOWriter_light")

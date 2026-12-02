@@ -103,6 +103,21 @@ its `MCParticle`. The outputs go to `reco[_minndfN]_truth/` and `ntuples[_minndf
 5-event s-channel $b\bar{b}$ file is 7.8 MB. `SeedTracks` hold only the seed parameters, no hits; each
 seed gives one `AllTracks` candidate, which keeps the seed's hits.
 
+**Seed-layer pilot (`--seed-rmax 360|560`).** The first CKF pass (`CKFTrackingNoIl`) seeds only from
+the vertex layers at 40–101 mm (`SeedFinding_RMax` 150), so a particle born beyond about 100 mm gets
+no track. `--seed-rmax R` adds the inner-tracker barrel layers inside R to the seeding layers and keeps
+the vertex ones: 164 and 354 mm for 360 (ACTS 17:2, 17:4), and also 554 mm for 560 (20:2). The doublet
+windows, the phi bin width (`DeltaRMax`), `DeltaRMinTop` and, for 560, `ZMax` move with it; the values
+and the reasons are in `reco_steer_jets.py`. `CollisionRegion`, `ImpactMax`, `MinPt` and the filter
+before Pandora are unchanged, so tracks seeded only outside the vertex detector are still dropped
+there (no vertex hit, too few hits for ndf > 17); look for them in `AllTracks` and `SiTracks`. In a
+10-event local check, 360 adds filtered tracks (mostly high $p_T$) and loses a few soft ones, while
+560 loses about as many prompt tracks below 3 GeV as it adds, for a reason not yet understood. Use it
+with `--keep-truth`; the outputs go to `reco_seedrR_truth/` and `ntuples_seedrR_truth/`:
+
+    batch/slurm/submit.sh bb_schannel incl --range 0-39 --seed-rmax 560 --keep-truth \
+        --sim-dir /research/futurecollider/muoncollider/mucoll_samples/MuSIC_v2_10TeV_samples/s-channel_samples/bb_dijets/sim
+
 Checks for the outputs (generator record truncation, stale values, file-to-file comparison) are in
 `validation/`, see `validation/README.md`.
 

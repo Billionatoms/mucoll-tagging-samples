@@ -29,6 +29,12 @@
 #                          (SeedTracks) in the reco slcio, for truth-linked tracking
 #                          studies. Outputs go to reco[_minndfN]_truth/ and
 #                          ntuples[_minndfN]_truth/; the files are larger.
+#     --seed-rmax R        seed-layer pilot (2 Dec 2026 meeting): the first CKF pass
+#                          also seeds from the inner-tracker layers inside R mm,
+#                          R = 360 or 560 (default: vertex layers only, RMax 150).
+#                          Outputs go to reco_seedrR/ and ntuples_seedrR/ (with
+#                          --min-ndf / --keep-truth: reco_minndfN_seedrR_truth/);
+#                          with --mode ntuple it reads reco_seedrR/.
 #
 # Paths come from config/sites/$MTS_SITE.env; any of DATA_ROOT, RECO_ROOT,
 # OUT_ROOT may be a local path or a root:// URL. Under each root an official
@@ -48,7 +54,7 @@ set -euo pipefail
 MTS_TAG=job
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 
-MODE=reco; NEVT=-1; FORCE="${FORCE:-0}"; KEEP_WORKDIR="${KEEP_WORKDIR:-0}"; MIN_NDF=""; SIM_DIR=""; KEEP_TRUTH=0; POS=()
+MODE=reco; NEVT=-1; FORCE="${FORCE:-0}"; KEEP_WORKDIR="${KEEP_WORKDIR:-0}"; MIN_NDF=""; SIM_DIR=""; KEEP_TRUTH=0; SEED_RMAX=""; POS=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --mode) MODE="$2"; shift 2 ;;
@@ -58,7 +64,8 @@ while [[ $# -gt 0 ]]; do
     --min-ndf) MIN_NDF="$2"; shift 2 ;;
     --sim-dir) SIM_DIR="$2"; shift 2 ;;
     --keep-truth) KEEP_TRUTH=1; shift ;;
-    -h|--help) sed -n '2,43p' "$0"; exit 0 ;;
+    --seed-rmax) SEED_RMAX="$2"; shift 2 ;;
+    -h|--help) sed -n '2,49p' "$0"; exit 0 ;;
     -*) die "unknown option $1" ;;
     *) POS+=("$1"); shift ;;
   esac
@@ -70,6 +77,7 @@ SAMPLE="${POS[0]}"; MASS="${POS[1]}"; INDEX="${POS[2]}"
 [[ -z "$MIN_NDF" || "$MIN_NDF" =~ ^[0-9]+$ ]] || die "--min-ndf must be a number"
 [[ -z "$SIM_DIR" || "$MODE" == reco ]] || die "--sim-dir is for --mode reco"
 [[ "$KEEP_TRUTH" == 0 || "$MODE" == reco ]] || die "--keep-truth is for --mode reco"
+[[ -z "$SEED_RMAX" || "$SEED_RMAX" == 360 || "$SEED_RMAX" == 560 ]] || die "--seed-rmax must be 360 or 560"
 
 mts_load_site
 mts_check_sample "$SAMPLE" "$MASS"
@@ -80,6 +88,9 @@ mts_sample_dirs "$SAMPLE" "$MASS"
 BIN="$SAMPLE_DIR"
 if [[ -n "$MIN_NDF" ]]; then
   RECO_SUBDIR+="_minndf${MIN_NDF}"; TUPLE_SUBDIR+="_minndf${MIN_NDF}"
+fi
+if [[ -n "$SEED_RMAX" ]]; then
+  RECO_SUBDIR+="_seedr${SEED_RMAX}"; TUPLE_SUBDIR+="_seedr${SEED_RMAX}"
 fi
 if [[ "$KEEP_TRUTH" == 1 ]]; then
   RECO_SUBDIR+="_truth"; TUPLE_SUBDIR+="_truth"
@@ -99,6 +110,7 @@ fi
 echo "========================================================================"
 info "site $MTS_SITE | mode $MODE | $BIN | index $SUFFIX | nevt $NEVT | host $(hostname)"
 [[ -n "$MIN_NDF" ]] && info "MinNdf : $MIN_NDF (FilterTrk_jets; default 17)"
+[[ -n "$SEED_RMAX" ]] && info "seeds  : vertex + inner-tracker layers inside $SEED_RMAX mm (CKFTrackingNoIl; default vertex only)"
 info "input  : $INPUT"
 info "ntuple : $OUT_TUPLE"
 [[ -n "$OUT_RECO" ]] && info "reco   : $OUT_RECO"
@@ -134,6 +146,7 @@ ARGS="--input '$IN_LOCAL' --tupleout '$WORK/tuples.root' --nevt $NEVT"
 [[ "$MODE" == reco ]] && ARGS+=" --overlay $OVERLAY --output '$WORK/reco.slcio' --root '$WORK/aida'"
 [[ "$MODE" == reco && -n "$MIN_NDF" ]] && ARGS+=" --min-ndf $MIN_NDF"
 [[ "$KEEP_TRUTH" == 1 ]] && ARGS+=" --keep-truth"
+[[ "$MODE" == reco && -n "$SEED_RMAX" ]] && ARGS+=" --seed-rmax $SEED_RMAX"
 
 START=$(date +%s)
 set +e
@@ -167,7 +180,7 @@ cat > "$WORK/provenance.json" <<EOF
  "lctuple_commit": "$(mts_bi lctuple_commit)", "lctuple_describe": "$(mts_bi lctuple_describe)",
  "lctuple_built_at": "$(mts_bi built_at)",
  "image": "$IMAGE", "image_sha256": "$(mts_bi image_sha256)", "overlay": "$OVERLAY",
- "min_ndf": ${MIN_NDF:-17}, "keep_truth": $([[ "$KEEP_TRUTH" == 1 ]] && echo true || echo false)}
+ "min_ndf": ${MIN_NDF:-17}, "seed_rmax": ${SEED_RMAX:-150}, "keep_truth": $([[ "$KEEP_TRUTH" == 1 ]] && echo true || echo false)}
 EOF
 cat > "$WORK/check.py" <<'EOF'
 import json, sys, ROOT
