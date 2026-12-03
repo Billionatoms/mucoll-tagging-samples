@@ -41,6 +41,11 @@
 #                          by "_" (e.g. relp1, ang0.3, relp1_ang0.3). Outputs go to
 #                          reco_ckfSPEC/ and ntuples_ckfSPEC/ (after any _minndfN,
 #                          _seedrR; _truth last).
+#     --outer-pass         second CKF pass seeded from the IT barrel layers (164/354/
+#                          554 mm), filtered with ndf > 9 and no vertex-hit
+#                          requirement, merged into the jet tracks before Refit
+#                          (3 Dec 2026). Outputs go to reco_outer/ and ntuples_outer/
+#                          (after any _minndfN, _seedrR, _ckfSPEC; _truth last).
 #
 # Paths come from config/sites/$MTS_SITE.env; any of DATA_ROOT, RECO_ROOT,
 # OUT_ROOT may be a local path or a root:// URL. Under each root an official
@@ -60,7 +65,7 @@ set -euo pipefail
 MTS_TAG=job
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 
-MODE=reco; NEVT=-1; FORCE="${FORCE:-0}"; KEEP_WORKDIR="${KEEP_WORKDIR:-0}"; MIN_NDF=""; SIM_DIR=""; KEEP_TRUTH=0; SEED_RMAX=""; CKF_INIT=""; POS=()
+MODE=reco; NEVT=-1; FORCE="${FORCE:-0}"; KEEP_WORKDIR="${KEEP_WORKDIR:-0}"; MIN_NDF=""; SIM_DIR=""; KEEP_TRUTH=0; SEED_RMAX=""; CKF_INIT=""; OUTER=0; POS=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --mode) MODE="$2"; shift 2 ;;
@@ -72,6 +77,7 @@ while [[ $# -gt 0 ]]; do
     --keep-truth) KEEP_TRUTH=1; shift ;;
     --seed-rmax) SEED_RMAX="$2"; shift 2 ;;
     --ckf-init) CKF_INIT="$2"; shift 2 ;;
+    --outer-pass) OUTER=1; shift ;;
     -h|--help) sed -n '2,55p' "$0"; exit 0 ;;
     -*) die "unknown option $1" ;;
     *) POS+=("$1"); shift ;;
@@ -88,6 +94,7 @@ SAMPLE="${POS[0]}"; MASS="${POS[1]}"; INDEX="${POS[2]}"
 [[ -z "$CKF_INIT" || "$CKF_INIT" =~ ^((relp|ang|phi|lam)[0-9]*\.?[0-9]+)(_((relp|ang|phi|lam)[0-9]*\.?[0-9]+))*$ ]] \
   || die "--ckf-init must look like relp1, ang0.3 or relp1_ang0.3"
 [[ -z "$CKF_INIT" || "$MODE" == reco ]] || die "--ckf-init is for --mode reco"
+[[ "$OUTER" == 0 || "$MODE" == reco ]] || die "--outer-pass is for --mode reco"
 
 mts_load_site
 mts_check_sample "$SAMPLE" "$MASS"
@@ -104,6 +111,9 @@ if [[ -n "$SEED_RMAX" ]]; then
 fi
 if [[ -n "$CKF_INIT" ]]; then
   RECO_SUBDIR+="_ckf${CKF_INIT}"; TUPLE_SUBDIR+="_ckf${CKF_INIT}"
+fi
+if [[ "$OUTER" == 1 ]]; then
+  RECO_SUBDIR+="_outer"; TUPLE_SUBDIR+="_outer"
 fi
 if [[ "$KEEP_TRUTH" == 1 ]]; then
   RECO_SUBDIR+="_truth"; TUPLE_SUBDIR+="_truth"
@@ -124,6 +134,7 @@ echo "========================================================================"
 info "site $MTS_SITE | mode $MODE | $BIN | index $SUFFIX | nevt $NEVT | host $(hostname)"
 [[ -n "$MIN_NDF" ]] && info "MinNdf : $MIN_NDF (FilterTrk_jets; default 17)"
 [[ -n "$CKF_INIT" ]] && info "CKF    : starting uncertainties $CKF_INIT (CKFTrackingNoIl; default RelP 0.25, angles 1 deg)"
+[[ "$OUTER" == 1 ]] && info "outer  : extra CKF pass seeded at 164/354/554 mm, ndf > 9, no vertex hit, merged into the jet tracks"
 [[ -n "$SEED_RMAX" ]] && info "seeds  : vertex + inner-tracker layers inside $SEED_RMAX mm (CKFTrackingNoIl; default vertex only)"
 info "input  : $INPUT"
 info "ntuple : $OUT_TUPLE"
@@ -162,6 +173,7 @@ ARGS="--input '$IN_LOCAL' --tupleout '$WORK/tuples.root' --nevt $NEVT"
 [[ "$KEEP_TRUTH" == 1 ]] && ARGS+=" --keep-truth"
 [[ "$MODE" == reco && -n "$SEED_RMAX" ]] && ARGS+=" --seed-rmax $SEED_RMAX"
 [[ "$MODE" == reco && -n "$CKF_INIT" ]] && ARGS+=" --ckf-init $CKF_INIT"
+[[ "$MODE" == reco && "$OUTER" == 1 ]] && ARGS+=" --outer-pass"
 
 START=$(date +%s)
 set +e
@@ -195,7 +207,7 @@ cat > "$WORK/provenance.json" <<EOF
  "lctuple_commit": "$(mts_bi lctuple_commit)", "lctuple_describe": "$(mts_bi lctuple_describe)",
  "lctuple_built_at": "$(mts_bi built_at)",
  "image": "$IMAGE", "image_sha256": "$(mts_bi image_sha256)", "overlay": "$OVERLAY",
- "min_ndf": ${MIN_NDF:-17}, "seed_rmax": ${SEED_RMAX:-150}, "ckf_init": "${CKF_INIT:-default}", "keep_truth": $([[ "$KEEP_TRUTH" == 1 ]] && echo true || echo false)}
+ "min_ndf": ${MIN_NDF:-17}, "seed_rmax": ${SEED_RMAX:-150}, "ckf_init": "${CKF_INIT:-default}", "outer_pass": $([[ "$OUTER" == 1 ]] && echo true || echo false), "keep_truth": $([[ "$KEEP_TRUTH" == 1 ]] && echo true || echo false)}
 EOF
 cat > "$WORK/check.py" <<'EOF'
 import json, sys, ROOT

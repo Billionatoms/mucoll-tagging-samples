@@ -124,6 +124,18 @@ parser.add_argument(
     default=None,
 )
 
+# Outer pass (3 Dec 2026, after the seed-layer pilot): a second CKF pass seeded only from
+# the inner-tracker barrel layers (164, 354, 554 mm), with its own filter, merged into the
+# jet tracks before Refit. Its tracks have no vertex-detector hit (the CKF propagates
+# outwards only), so FilterTrk_jets (vertex hit required, ndf > 17) would drop them all.
+# Default: off, the jet tracks are those of CKFTrackingNoIl and FilterTrk_jets alone.
+parser.add_argument(
+    "--outer-pass",
+    help="add a CKF pass seeded from the IT barrel layers (164/354/554 mm), filtered with "
+         "ndf > 9 and no vertex-hit requirement, merged into the jet tracks",
+    action="store_true",
+)
+
 the_args = parser.parse_known_args()[0]
 
 algList = []
@@ -183,6 +195,10 @@ LCIOWriter_all.Parameters = {
 if the_args.keep_truth:
     LCIOWriter_all.Parameters["DropCollectionNames"] = []
     LCIOWriter_all.Parameters["DropCollectionTypes"] = ['SimCalorimeterHit']
+
+# CKFTrackingNoIl as defined in conf/tracking.py, before --seed-rmax or --ckf-init touch it;
+# the outer pass (--outer-pass) starts from these.
+CKF_NOIL_DEFAULT = {k: list(v) for k, v in CKFTrackingNoIl.Parameters.items()}
 
 # Seed-layer pilot (--seed-rmax). ACTS ids and radii are those the image's ACTSTracking
 # builds for MuSIC_v2: IT barrel 164 mm = volume 17 layer 2, 354 mm = 17:4 (both
@@ -298,6 +314,81 @@ FilterTrk_jets.Parameters = {
     "OutputTrackCollectionName": [ TRK_FILTER ],
     "NNmethod": [""],
 }
+
+# Outer pass (--outer-pass). Measured on the 700 truth-linked pilot events (s-channel bb
+# files 0-15, tc 0-11) with --seed-rmax 560: tracks seeded outside the vertex detector have
+# no vertex hit and a median of 6 hits (ndf 12); unowned ones have 3. Keeping the nominal
+# jet tracks plus the tracks with no vertex hit and ndf > 9 (at least 5 measurements)
+# raised the b/c descendants with a jet track from 0.074 to 0.404 at 73-101 mm and from
+# 0.026 to 0.405 at 101-164 mm (bb), added 2.8 tracks per event (3.1 in tc), 0.02-0.03 of
+# them with no owner, and 99% of the owned ones have reco pT within 20% of the truth.
+# ndf > 7 adds 0.7-0.8 unowned tracks per event. FilterTracks has no maximum for vertex
+# hits, so the selection is made by construction: this pass seeds only from the IT barrel
+# layers 17:2, 17:4 and 20:2 (164, 354, 554 mm) and, like CKFTrackingNoIl, does not
+# propagate backwards, so its tracks carry no vertex hit. Seed windows as for
+# --seed-rmax 560 (same reasons, including the phi search for the grid MinPt bug);
+# CollisionRegion 3.5 mm and ImpactMax 3 mm stay, so displaced seeds pass only when they
+# point back to the beam line (high pT). --ckf-init does not apply here.
+# Chain: CKFTrackingOuter -> TrackDeduplicationOuter -> FilterTrk_outer; FilterTrk_jets
+# writes SiTracks_Filtered_main; MergeOuter + TrackDeduplicationMerged give
+# SiTracks_Filtered (what Refit reads), so a track found by both passes is kept once.
+if the_args.outer_pass:
+    CKFTrackingOuter = MarlinProcessorWrapper("CKFTrackingOuter")
+    CKFTrackingOuter.OutputLevel = INFO
+    CKFTrackingOuter.ProcessorType = "ACTSSeededCKFTrackingProc"
+    CKFTrackingOuter.Parameters = dict(CKF_NOIL_DEFAULT)
+    CKFTrackingOuter.Parameters.update({
+        "SeedingLayers": ["17", "2", "17", "4", "20", "2"],
+        "SeedFinding_RMax": ["560"], "SeedFinding_DeltaRMax": ["210"],
+        "SeedFinding_DeltaRMaxTop": ["210"], "SeedFinding_DeltaRMaxBottom": ["200"],
+        "SeedFinding_DeltaRMinTop": ["5"], "SeedFinding_ZMax": ["700"],
+        "SeedFinding_phiTopBinLen": ["13"], "SeedFinding_phiBottomBinLen": ["13"],
+        "TrackCollectionName": ["AllTracks_outer"],
+        "SeedCollectionName": ["SeedTracks_outer"],
+    })
+
+    TrackDeduplicationOuter = MarlinProcessorWrapper("TrackDeduplicationOuter")
+    TrackDeduplicationOuter.OutputLevel = INFO
+    TrackDeduplicationOuter.ProcessorType = "ACTSDuplicateRemoval"
+    TrackDeduplicationOuter.Parameters = {
+        "InputTrackCollectionName": ["AllTracks_outer"],
+        "OutputTrackCollectionName": ["SiTracks_outer"],
+    }
+
+    FilterTrk_outer = MarlinProcessorWrapper("FilterTrk_outer")
+    FilterTrk_outer.OutputLevel = INFO
+    FilterTrk_outer.ProcessorType = "FilterTracks"
+    FilterTrk_outer.Parameters = {k: list(v) for k, v in FilterTrk_jets.Parameters.items()}
+    FilterTrk_outer.Parameters.update({
+        "InputTrackCollectionName": ["SiTracks_outer"],
+        "NHitsVertex": ["-1"],   # no vertex hit required (these tracks have none)
+        "MinNdf": ["9"],         # ndf > 9: at least 5 measurements
+        "OutputTrackCollectionName": ["SiTracks_Filtered_outer"],
+    })
+
+    FilterTrk_jets.Parameters["OutputTrackCollectionName"] = ["SiTracks_Filtered_main"]
+
+    MergeOuter = MarlinProcessorWrapper("MergeOuter")
+    MergeOuter.OutputLevel = INFO
+    MergeOuter.ProcessorType = "MergeCollections"
+    MergeOuter.Parameters = {
+        "InputCollections": ["SiTracks_Filtered_main", "SiTracks_Filtered_outer"],
+        "OutputCollection": ["SiTracks_Filtered_merged"],
+    }
+
+    TrackDeduplicationMerged = MarlinProcessorWrapper("TrackDeduplicationMerged")
+    TrackDeduplicationMerged.OutputLevel = INFO
+    TrackDeduplicationMerged.ProcessorType = "ACTSDuplicateRemoval"
+    TrackDeduplicationMerged.Parameters = {
+        "InputTrackCollectionName": ["SiTracks_Filtered_merged"],
+        "OutputTrackCollectionName": [ TRK_FILTER ],
+    }
+
+    if not the_args.keep_truth:
+        LCIOWriter_all.Parameters["DropCollectionNames"] = (
+            list(LCIOWriter_all.Parameters["DropCollectionNames"]) + ["SeedTracks_outer"])
+    print("[outer pass] CKFTrackingOuter seeds from IT barrel 17:2, 17:4, 20:2; "
+          "FilterTrk_outer: NHitsVertex -1, MinNdf 9; merged into " + TRK_FILTER)
 
 #Calorimeter digitization optimized for jets
 
@@ -644,6 +735,12 @@ algList.append(DDSimpleMuonDigi)
 algList.append(CKFTrackingNoIl)
 algList.append(TrackDeduplication)
 algList.append(FilterTrk_jets)
+if the_args.outer_pass:
+    algList.append(CKFTrackingOuter)
+    algList.append(TrackDeduplicationOuter)
+    algList.append(FilterTrk_outer)
+    algList.append(MergeOuter)
+    algList.append(TrackDeduplicationMerged)
 algList.append(Refit)
 
 # Calo

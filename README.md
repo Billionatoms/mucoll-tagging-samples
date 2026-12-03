@@ -132,6 +132,21 @@ provenance:
 
     batch/slurm/submit.sh tc_signal incl --range 0-11 --ckf-init relp1 --keep-truth
 
+**Outer pass (`--outer-pass`).** The seed-layer pilot finds candidates for $b$- and $c$-decay
+daughters born beyond 73 mm, but `FilterTrk_jets` drops them: they have no vertex-detector hit and
+a median of 6 hits. `--outer-pass` adds a second CKF pass (`CKFTrackingOuter`) seeded only from the
+inner-tracker barrel layers at 164, 354 and 554 mm, with the seed windows of `--seed-rmax 560`. The
+CKF does not propagate backwards, so these tracks carry no vertex hit. They get their own filter
+(`FilterTrk_outer`: no vertex-hit requirement, ndf > 9, i.e. at least 5 measurements, the other
+cuts as in `FilterTrk_jets`). They are then merged with the nominal jet tracks
+(`SiTracks_Filtered_main`), and a duplicate removal writes `SiTracks_Filtered`, which Refit and
+Pandora read, so a particle found by both passes keeps one track. The main pass and its filter
+are unchanged, and the option can be combined with the others. The reasons for ndf > 9 are in
+`reco_steer_jets.py`. Outputs go to `reco[...]_outer[_truth]/`, and the provenance records
+`outer_pass`:
+
+    batch/slurm/submit.sh tc_signal incl --range 0-39 --outer-pass --keep-truth
+
 Checks for the outputs (generator record truncation, stale values, file-to-file comparison) are in
 `validation/`, see `validation/README.md`.
 
