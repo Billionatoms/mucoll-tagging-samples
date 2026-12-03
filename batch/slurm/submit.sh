@@ -91,7 +91,7 @@ LOGDIR="$MTS_REPO/logs/slurm"; mkdir -p "$LOGDIR"
 for s in "${samples[@]}"; do
   for m in "${masses[@]}"; do
     mts_check_sample "$s" "$m"
-    tag="${MODE}${MIN_NDF:+_minndf$MIN_NDF}${SEED_RMAX:+_seedr$SEED_RMAX}${CKF_INIT:+_ckf$CKF_INIT}$([[ "$OUTER" == 1 ]] && echo _outer)$([[ "$KEEP_TRUTH" == 1 ]] && echo _truth)"
+    tag="${MODE}${MIN_NDF:+_minndf$MIN_NDF}${SEED_RMAX:+_seedr$SEED_RMAX}${CKF_INIT:+_ckf$CKF_INIT}$([[ "$OUTER" == 1 ]] && echo _outer || true)$([[ "$KEEP_TRUTH" == 1 ]] && echo _truth || true)"  # || true: a false [[ ]] would end the script under set -e
     cmd=(sbatch --job-name="mts_${tag}_${s%%_*}_${m}" --array="${RANGE}%${MAXRUN}"
          --nodes=1 --ntasks=1 "${RES[@]}"
          --output="$LOGDIR/${tag}_${s}_${m}_%A_%a.out" --error="$LOGDIR/${tag}_${s}_${m}_%A_%a.err"

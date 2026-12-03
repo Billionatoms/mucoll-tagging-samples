@@ -82,7 +82,7 @@ CHAIN_TMP="${CHAIN_TMP:-$DATA_ROOT/_chain_tmp}"
 mkdir -p "$SCRATCH_ROOT" "$CHAIN_TMP"
 
 LOGDIR="$MTS_REPO/logs/slurm"; mkdir -p "$LOGDIR"
-TAG="$([[ "$OUTER" == 1 ]] && echo _outer)$([[ "$KEEP_TRUTH" == 1 ]] && echo _truth)"
+TAG="$([[ "$OUTER" == 1 ]] && echo _outer || true)$([[ "$KEEP_TRUTH" == 1 ]] && echo _truth || true)"  # || true: see submit.sh
 cmd=(sbatch --job-name="mts_chain_${SAMPLE}${TAG}" --array="${RANGE}%${MAXRUN}"
      --nodes=1 --ntasks=1 --time=08:00:00 --cpus-per-task=4 --mem=16G
      --output="$LOGDIR/chain_${SAMPLE}${TAG}_%A_%a.out" --error="$LOGDIR/chain_${SAMPLE}${TAG}_%A_%a.err"
