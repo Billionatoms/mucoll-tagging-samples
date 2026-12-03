@@ -35,6 +35,12 @@
 #                          Outputs go to reco_seedrR/ and ntuples_seedrR/ (with
 #                          --min-ndf / --keep-truth: reco_minndfN_seedrR_truth/);
 #                          with --mode ntuple it reads reco_seedrR/.
+#     --ckf-init SPEC      CKF starting-uncertainty scan (3 Dec 2026): sets
+#                          InitialTrackError_RelP/_Phi/_Lambda of CKFTrackingNoIl,
+#                          SPEC = tokens relp<X>, ang<deg>, phi<deg>, lam<deg> joined
+#                          by "_" (e.g. relp1, ang0.3, relp1_ang0.3). Outputs go to
+#                          reco_ckfSPEC/ and ntuples_ckfSPEC/ (after any _minndfN,
+#                          _seedrR; _truth last).
 #
 # Paths come from config/sites/$MTS_SITE.env; any of DATA_ROOT, RECO_ROOT,
 # OUT_ROOT may be a local path or a root:// URL. Under each root an official
@@ -54,7 +60,7 @@ set -euo pipefail
 MTS_TAG=job
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 
-MODE=reco; NEVT=-1; FORCE="${FORCE:-0}"; KEEP_WORKDIR="${KEEP_WORKDIR:-0}"; MIN_NDF=""; SIM_DIR=""; KEEP_TRUTH=0; SEED_RMAX=""; POS=()
+MODE=reco; NEVT=-1; FORCE="${FORCE:-0}"; KEEP_WORKDIR="${KEEP_WORKDIR:-0}"; MIN_NDF=""; SIM_DIR=""; KEEP_TRUTH=0; SEED_RMAX=""; CKF_INIT=""; POS=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --mode) MODE="$2"; shift 2 ;;
@@ -65,7 +71,8 @@ while [[ $# -gt 0 ]]; do
     --sim-dir) SIM_DIR="$2"; shift 2 ;;
     --keep-truth) KEEP_TRUTH=1; shift ;;
     --seed-rmax) SEED_RMAX="$2"; shift 2 ;;
-    -h|--help) sed -n '2,49p' "$0"; exit 0 ;;
+    --ckf-init) CKF_INIT="$2"; shift 2 ;;
+    -h|--help) sed -n '2,55p' "$0"; exit 0 ;;
     -*) die "unknown option $1" ;;
     *) POS+=("$1"); shift ;;
   esac
@@ -78,6 +85,9 @@ SAMPLE="${POS[0]}"; MASS="${POS[1]}"; INDEX="${POS[2]}"
 [[ -z "$SIM_DIR" || "$MODE" == reco ]] || die "--sim-dir is for --mode reco"
 [[ "$KEEP_TRUTH" == 0 || "$MODE" == reco ]] || die "--keep-truth is for --mode reco"
 [[ -z "$SEED_RMAX" || "$SEED_RMAX" == 360 || "$SEED_RMAX" == 560 ]] || die "--seed-rmax must be 360 or 560"
+[[ -z "$CKF_INIT" || "$CKF_INIT" =~ ^((relp|ang|phi|lam)[0-9]*\.?[0-9]+)(_((relp|ang|phi|lam)[0-9]*\.?[0-9]+))*$ ]] \
+  || die "--ckf-init must look like relp1, ang0.3 or relp1_ang0.3"
+[[ -z "$CKF_INIT" || "$MODE" == reco ]] || die "--ckf-init is for --mode reco"
 
 mts_load_site
 mts_check_sample "$SAMPLE" "$MASS"
@@ -91,6 +101,9 @@ if [[ -n "$MIN_NDF" ]]; then
 fi
 if [[ -n "$SEED_RMAX" ]]; then
   RECO_SUBDIR+="_seedr${SEED_RMAX}"; TUPLE_SUBDIR+="_seedr${SEED_RMAX}"
+fi
+if [[ -n "$CKF_INIT" ]]; then
+  RECO_SUBDIR+="_ckf${CKF_INIT}"; TUPLE_SUBDIR+="_ckf${CKF_INIT}"
 fi
 if [[ "$KEEP_TRUTH" == 1 ]]; then
   RECO_SUBDIR+="_truth"; TUPLE_SUBDIR+="_truth"
@@ -110,6 +123,7 @@ fi
 echo "========================================================================"
 info "site $MTS_SITE | mode $MODE | $BIN | index $SUFFIX | nevt $NEVT | host $(hostname)"
 [[ -n "$MIN_NDF" ]] && info "MinNdf : $MIN_NDF (FilterTrk_jets; default 17)"
+[[ -n "$CKF_INIT" ]] && info "CKF    : starting uncertainties $CKF_INIT (CKFTrackingNoIl; default RelP 0.25, angles 1 deg)"
 [[ -n "$SEED_RMAX" ]] && info "seeds  : vertex + inner-tracker layers inside $SEED_RMAX mm (CKFTrackingNoIl; default vertex only)"
 info "input  : $INPUT"
 info "ntuple : $OUT_TUPLE"
@@ -147,6 +161,7 @@ ARGS="--input '$IN_LOCAL' --tupleout '$WORK/tuples.root' --nevt $NEVT"
 [[ "$MODE" == reco && -n "$MIN_NDF" ]] && ARGS+=" --min-ndf $MIN_NDF"
 [[ "$KEEP_TRUTH" == 1 ]] && ARGS+=" --keep-truth"
 [[ "$MODE" == reco && -n "$SEED_RMAX" ]] && ARGS+=" --seed-rmax $SEED_RMAX"
+[[ "$MODE" == reco && -n "$CKF_INIT" ]] && ARGS+=" --ckf-init $CKF_INIT"
 
 START=$(date +%s)
 set +e
@@ -180,7 +195,7 @@ cat > "$WORK/provenance.json" <<EOF
  "lctuple_commit": "$(mts_bi lctuple_commit)", "lctuple_describe": "$(mts_bi lctuple_describe)",
  "lctuple_built_at": "$(mts_bi built_at)",
  "image": "$IMAGE", "image_sha256": "$(mts_bi image_sha256)", "overlay": "$OVERLAY",
- "min_ndf": ${MIN_NDF:-17}, "seed_rmax": ${SEED_RMAX:-150}, "keep_truth": $([[ "$KEEP_TRUTH" == 1 ]] && echo true || echo false)}
+ "min_ndf": ${MIN_NDF:-17}, "seed_rmax": ${SEED_RMAX:-150}, "ckf_init": "${CKF_INIT:-default}", "keep_truth": $([[ "$KEEP_TRUTH" == 1 ]] && echo true || echo false)}
 EOF
 cat > "$WORK/check.py" <<'EOF'
 import json, sys, ROOT

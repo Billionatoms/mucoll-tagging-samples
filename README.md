@@ -110,13 +110,27 @@ the vertex ones: 164 and 354 mm for 360 (ACTS 17:2, 17:4), and also 554 mm for 5
 windows, the phi bin width (`DeltaRMax`), `DeltaRMinTop` and, for 560, `ZMax` move with it; the values
 and the reasons are in `reco_steer_jets.py`. `CollisionRegion`, `ImpactMax`, `MinPt` and the filter
 before Pandora are unchanged, so tracks seeded only outside the vertex detector are still dropped
-there (no vertex hit, too few hits for ndf > 17); look for them in `AllTracks` and `SiTracks`. In a
-10-event local check, 360 adds filtered tracks (mostly high $p_T$) and loses a few soft ones, while
-560 loses about as many prompt tracks below 3 GeV as it adds, for a reason not yet understood. Use it
-with `--keep-truth`; the outputs go to `reco_seedrR_truth/` and `ntuples_seedrR_truth/`:
+there (no vertex hit, too few hits for ndf > 17); look for them in `AllTracks` and `SiTracks`.
+
+The phi neighbourhood of the seed search is widened too (`SeedFinding_phiTopBinLen`/`BottomBinLen` 5 for
+360, 13 for 560). The processor converts the seeding grid's `MinPt` to internal units twice, so ACTS
+sizes the phi bins as if `MinPt` were 500 GeV and their width shrinks as `RMax` grows (274 bins
+nominal, 587 at 360, 1781 at 560). With the default ±1 bin, prompt tracks below about 3 GeV then lost
+every seed; the widened search covers at least the nominal window. Use the option with
+`--keep-truth`; the outputs go to `reco_seedrR_truth/` and `ntuples_seedrR_truth/`:
 
     batch/slurm/submit.sh bb_schannel incl --range 0-39 --seed-rmax 560 --keep-truth \
         --sim-dir /research/futurecollider/muoncollider/mucoll_samples/MuSIC_v2_10TeV_samples/s-channel_samples/bb_dijets/sim
+
+**CKF starting-uncertainty scan (`--ckf-init SPEC`).** Above 100 GeV most seeded tracks that fail
+`FilterTrk_jets` (ndf > 17) come out of the CKF short. The CKF starts each seed with a diagonal
+covariance (`InitialTrackError_RelP` 0.25 relative in q/p, `_Phi` and `_Lambda` 1°, `_Pos` 10 µm, the
+processor defaults). `--ckf-init` changes them for `CKFTrackingNoIl` only (the jet tracks). SPEC joins
+`relp<X>`, `ang<deg>` (both angles), `phi<deg>` and `lam<deg>` with `_`, e.g. `relp1`, `ang0.3` or
+`relp1_ang0.3`. Outputs go to `reco_ckfSPEC[_truth]/` and the value is recorded as `ckf_init` in the
+provenance:
+
+    batch/slurm/submit.sh tc_signal incl --range 0-11 --ckf-init relp1 --keep-truth
 
 Checks for the outputs (generator record truncation, stale values, file-to-file comparison) are in
 `validation/`, see `validation/README.md`.

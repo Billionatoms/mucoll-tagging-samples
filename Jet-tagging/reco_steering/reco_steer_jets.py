@@ -107,6 +107,23 @@ parser.add_argument(
     default=None,
 )
 
+# CKF starting-uncertainty scan (3 Dec 2026, high-pT track loss study): above 100 GeV most
+# seeded tracks that fail FilterTrk_jets are short (8 or fewer hits), carry foreign hits
+# and miss their own outer hits by millimetres. The CKF starts each seed with a diagonal
+# covariance: InitialTrackError_RelP 0.25 (relative q/p), _Phi and _Lambda 1 degree,
+# _Pos 10 um (processor defaults, not set in conf/tracking.py). The scan varies them for
+# CKFTrackingNoIl only (the jet tracks): larger RelP tests the poorly measured seed
+# momentum, smaller angles test whether the wide window lets foreign hits win.
+# SPEC: tokens joined by "_": relp<X> (relative q/p), ang<deg> (phi and lambda),
+# phi<deg>, lam<deg>; e.g. relp1, ang0.3, relp1_ang0.3. Default: processor defaults.
+parser.add_argument(
+    "--ckf-init",
+    help="CKFTrackingNoIl starting uncertainties, e.g. relp1, ang0.3, relp1_ang0.3 "
+         "(default: RelP 0.25, phi and lambda 1 degree)",
+    type=str,
+    default=None,
+)
+
 the_args = parser.parse_known_args()[0]
 
 algList = []
@@ -174,19 +191,27 @@ if the_args.keep_truth:
 #  - DeltaRMaxTop/Bottom are the real doublet windows. 101/164/354 seeds need a top
 #    window of 193 mm (bottom 66, already inside 80); 164/354/554 need top 203 and
 #    bottom 193.
-#  - DeltaRMax is not a doublet cut but sets the phi bin width; kept at the largest
-#    window so a +-1 bin search still covers the bend between seed layers.
+#  - DeltaRMax is not a doublet cut; it only enters the grid binning. Set to the top
+#    window.
 #  - DeltaRMinTop 2 -> 5: the IT modules are staggered by 2.5 mm, so with 2 two hits
 #    on overlapping modules of one layer can form a top doublet. The vertex barrel
 #    layers are at least 8.5 mm apart in r, so their doublets are not affected.
-#  - phiTopBinLen/phiBottomBinLen 1 -> 2 (360) or 3 (560): with RMax and DeltaRMax this
-#    large the ACTS phi bins get coarse (19 or 15 instead of 44), and with the +-1 bin
-#    search prompt 1-4 GeV tracks lose every seed. The nominal setup gives identical
-#    output with +-1, +-2 and +-3 bins (2 tc events).
-# Local check, 2 Dec 2026, 10 tc events (file 0), particles owning a SiTracks_Filtered
-# track against the nominal reco (583): 360 -> 612 (40 gained, mostly 27-850 GeV, 11
-# lost, mostly < 1.3 GeV); 560 -> 578 (the same 40 gained, but 45 prompt tracks lost,
-# nearly all < 3 GeV; 85 lost with +-2 bins). The 560 loss is not understood yet.
+#  - phiTopBinLen/phiBottomBinLen 1 -> 5 (360) or 13 (560). The processor converts the
+#    grid's minPt to internal units twice (gridCfg.minPt = finderCfg.minPt after
+#    finderCfg.toInternalUnits(), then gridCfg.toInternalUnits()), so ACTS sizes the
+#    phi bins as if MinPt were 500 GeV and the width comes from the ImpactMax term,
+#    asin(3/(RMax-DeltaRMax)) - asin(3/RMax): 274 bins (0.0229 rad) nominal, 587 at
+#    360, 1781 at 560. With +-1 bin the larger RMax would cut the phi window below the
+#    nominal one and prompt 0.6-3 GeV tracks lose all seeds. The values reach at least
+#    the nominal +-1 window at its widest, 2 x 0.0229 rad (4.3 bins at 360, 13.0 at
+#    560). Checked on 10 tc events with a standalone copy of the processor's seeding
+#    (it reproduces the reco's seed counts): no particle seeded in the nominal reco
+#    loses its seed (+-4 is the smallest such value at 360, +-13 at 560).
+#    Full reco, same 10 events, particles owning a SiTracks_Filtered track: nominal 583,
+#    360 -> 623 (43 gained, 3 lost), 560 -> 625 (46 gained, 4 lost). The lost ones keep
+#    their seeds but lose later: duplicate removal breaks a tie in hits by the lower
+#    chi2 and keeps a variant with outliers that fails ndf > 17, or the 2-seeds-per-
+#    middle-hit cap picks another seed and the CKF builds only a shorter track.
 #  - ZMax 500 -> 700 for 560 only: the 554 mm layer reaches |z| = 692.3 mm.
 #  - RMax at MinPt 500 MeV and 5 T must stay <= 667 mm, or the ACTS grid throws.
 # CollisionRegion (3.5), ImpactMax (3), MinPt (500) and the IT endcaps stay out of
@@ -196,12 +221,12 @@ SEED_PILOT = {
           "SeedFinding_RMax": "360", "SeedFinding_DeltaRMax": "200",
           "SeedFinding_DeltaRMaxTop": "200", "SeedFinding_DeltaRMaxBottom": "80",
           "SeedFinding_DeltaRMinTop": "5", "SeedFinding_ZMax": "500",
-          "SeedFinding_phiTopBinLen": "2", "SeedFinding_phiBottomBinLen": "2"},
+          "SeedFinding_phiTopBinLen": "5", "SeedFinding_phiBottomBinLen": "5"},
     560: {"layers": ["17", "2", "17", "4", "20", "2"],
           "SeedFinding_RMax": "560", "SeedFinding_DeltaRMax": "210",
           "SeedFinding_DeltaRMaxTop": "210", "SeedFinding_DeltaRMaxBottom": "200",
           "SeedFinding_DeltaRMinTop": "5", "SeedFinding_ZMax": "700",
-          "SeedFinding_phiTopBinLen": "3", "SeedFinding_phiBottomBinLen": "3"},
+          "SeedFinding_phiTopBinLen": "13", "SeedFinding_phiBottomBinLen": "13"},
 }
 if the_args.seed_rmax is not None:
     pilot = SEED_PILOT[the_args.seed_rmax]
@@ -213,6 +238,28 @@ if the_args.seed_rmax is not None:
     print(f"[seed pilot] CKFTrackingNoIl seeds inside {the_args.seed_rmax} mm: "
           + ", ".join(f"{k}={CKFTrackingNoIl.Parameters[k]}" for k in
                       ["SeedingLayers"] + [k for k in pilot if k != "layers"]))
+
+if the_args.ckf_init is not None:
+    import math
+    import re
+    ckf_init = {}
+    for token in the_args.ckf_init.split("_"):
+        m = re.fullmatch(r"(relp|ang|phi|lam)([0-9]*\.?[0-9]+)", token)
+        if not m:
+            raise ValueError(f"--ckf-init: bad token '{token}' (use relp<X>, ang<deg>, phi<deg>, lam<deg>)")
+        key, value = m.group(1), float(m.group(2))
+        if value <= 0:
+            raise ValueError(f"--ckf-init: '{token}' must be positive")
+        if key == "relp":
+            ckf_init["InitialTrackError_RelP"] = value
+        if key in ("ang", "phi"):
+            ckf_init["InitialTrackError_Phi"] = math.radians(value)
+        if key in ("ang", "lam"):
+            ckf_init["InitialTrackError_Lambda"] = math.radians(value)
+    for key, value in ckf_init.items():
+        CKFTrackingNoIl.Parameters[key] = [f"{value:.8g}"]
+    print(f"[ckf init] CKFTrackingNoIl {the_args.ckf_init}: "
+          + ", ".join(f"{k}={CKFTrackingNoIl.Parameters[k]}" for k in ckf_init))
 
 #### reduced version
 LCIOWriter_light = MarlinProcessorWrapper("LCIOWriter_light")

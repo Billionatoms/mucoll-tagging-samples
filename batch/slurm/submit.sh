@@ -17,6 +17,8 @@
 #     --seed-rmax R          reco: seed-layer pilot, the first CKF pass also seeds
 #                            from the inner-tracker layers inside R = 360 or 560 mm;
 #                            outputs in reco[_minndfN]_seedrR[_truth]/
+#     --ckf-init SPEC        reco: CKF starting-uncertainty scan (see run_job.sh),
+#                            e.g. relp1, ang0.3; outputs in reco[...]_ckfSPEC[_truth]/
 #     --site S               site config (default artemis)
 #     --dry-run              print the sbatch commands only
 #   Extra sbatch options can be passed in SBATCH_EXTRA, e.g.
@@ -30,7 +32,7 @@ set -euo pipefail
 MTS_TAG=slurm
 source "$(dirname "${BASH_SOURCE[0]}")/../../scripts/common.sh"
 
-MODE=reco; RANGE=0-3999; MAXRUN=100; NEVT=-1; SITE=artemis; DRY=0; MIN_NDF=""; SIM_DIR=""; KEEP_TRUTH=0; SEED_RMAX=""; POS=()
+MODE=reco; RANGE=0-3999; MAXRUN=100; NEVT=-1; SITE=artemis; DRY=0; MIN_NDF=""; SIM_DIR=""; KEEP_TRUTH=0; SEED_RMAX=""; CKF_INIT=""; POS=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --mode) MODE="$2"; shift 2 ;;
@@ -41,9 +43,10 @@ while [[ $# -gt 0 ]]; do
     --sim-dir) SIM_DIR="$2"; shift 2 ;;
     --keep-truth) KEEP_TRUTH=1; shift ;;
     --seed-rmax) SEED_RMAX="$2"; shift 2 ;;
+    --ckf-init) CKF_INIT="$2"; shift 2 ;;
     --site) SITE="$2"; shift 2 ;;
     --dry-run) DRY=1; shift ;;
-    -h|--help) sed -n '2,28p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,30p' "$0"; exit 0 ;;
     -*) die "unknown option $1" ;;
     *) POS+=("$1"); shift ;;
   esac
@@ -55,6 +58,9 @@ done
 [[ -z "$MIN_NDF" || "$MIN_NDF" =~ ^[0-9]+$ ]] || die "--min-ndf must be a number"
 [[ -z "$SEED_RMAX" || "$SEED_RMAX" == 360 || "$SEED_RMAX" == 560 ]] || die "--seed-rmax must be 360 or 560"
 [[ -z "$SEED_RMAX" || "$MODE" == reco ]] || die "--seed-rmax is for --mode reco"
+[[ -z "$CKF_INIT" || "$MODE" == reco ]] || die "--ckf-init is for --mode reco"
+[[ -z "$CKF_INIT" || "$CKF_INIT" =~ ^((relp|ang|phi|lam)[0-9]*\.?[0-9]+)(_((relp|ang|phi|lam)[0-9]*\.?[0-9]+))*$ ]] \
+  || die "--ckf-init must look like relp1, ang0.3 or relp1_ang0.3"
 
 if [[ "$MODE" == reco ]]; then RES=(--time=04:00:00 --cpus-per-task=4 --mem=8G)
 else                           RES=(--time=00:30:00 --cpus-per-task=1 --mem=4G); fi
@@ -80,11 +86,11 @@ LOGDIR="$MTS_REPO/logs/slurm"; mkdir -p "$LOGDIR"
 for s in "${samples[@]}"; do
   for m in "${masses[@]}"; do
     mts_check_sample "$s" "$m"
-    tag="${MODE}${MIN_NDF:+_minndf$MIN_NDF}${SEED_RMAX:+_seedr$SEED_RMAX}$([[ "$KEEP_TRUTH" == 1 ]] && echo _truth)"
+    tag="${MODE}${MIN_NDF:+_minndf$MIN_NDF}${SEED_RMAX:+_seedr$SEED_RMAX}${CKF_INIT:+_ckf$CKF_INIT}$([[ "$KEEP_TRUTH" == 1 ]] && echo _truth)"
     cmd=(sbatch --job-name="mts_${tag}_${s%%_*}_${m}" --array="${RANGE}%${MAXRUN}"
          --nodes=1 --ntasks=1 "${RES[@]}"
          --output="$LOGDIR/${tag}_${s}_${m}_%A_%a.out" --error="$LOGDIR/${tag}_${s}_${m}_%A_%a.err"
-         --export="ALL,MTS_REPO_DIR=$MTS_REPO,MTS_SITE=$SITE,MTS_SAMPLE=$s,MTS_MASS=$m,MTS_MODE=$MODE,MTS_NEVT=$NEVT,MTS_MIN_NDF=$MIN_NDF,MTS_SIM_DIR=$SIM_DIR,MTS_KEEP_TRUTH=$KEEP_TRUTH,MTS_SEED_RMAX=$SEED_RMAX"
+         --export="ALL,MTS_REPO_DIR=$MTS_REPO,MTS_SITE=$SITE,MTS_SAMPLE=$s,MTS_MASS=$m,MTS_MODE=$MODE,MTS_NEVT=$NEVT,MTS_MIN_NDF=$MIN_NDF,MTS_SIM_DIR=$SIM_DIR,MTS_KEEP_TRUTH=$KEEP_TRUTH,MTS_SEED_RMAX=$SEED_RMAX,MTS_CKF_INIT=$CKF_INIT"
          ${SBATCH_EXTRA:-} "$MTS_REPO/batch/slurm/job.sh")
     if [[ "$DRY" == 1 ]]; then echo "${cmd[*]}"; else "${cmd[@]}"; fi
   done
