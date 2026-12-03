@@ -96,5 +96,11 @@ JET_kt_LCTuple.Parameters = {
     "JetCollectionDaughtersParameters": ["true"],
     "JetCollectionExtraParameters": ["false"],
     "JetCollectionTaggingParameters": ["false"],
-    "VertexCollection": ["BuildUpVertices"]
+    "VertexCollection": ["BuildUpVertices"],
+    # truth link of every stored PFO (RecoMCTruthLink from MyRecoMCTruthLinker in reco_steer_jets.py),
+    # stock LCRelationBranches: r2mf = row in the rc block, r2mt = index in the MCParticle collection
+    # (the TrueJets MC block; needs TrueJets to run before JET_kt), r2mw = weight. A jet daughter is
+    # matched to its rc row by four-momentum (daughters_PX/PY/PZ/E == rcmox/rcmoy/rcmoz/rcene).
+    "LCRelationCollections": ["RecoMCTruthLink"],
+    "LCRelationPrefixes": ["r2m"]
 }

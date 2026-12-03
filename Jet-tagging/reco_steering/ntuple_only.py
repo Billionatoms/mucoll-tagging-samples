@@ -64,8 +64,11 @@ JET_kt_LCTuple.Parameters = {
     "JetCollectionExtraParameters": ["false"],
     "JetCollectionTaggingParameters": ["false"],
     "VertexCollection": ["BuildUpVertices"],
+    # truth link of every stored PFO, as in conf/ntuple.py (reco made before 3 Dec 2026 has no
+    # RecoMCTruthLink, so r2mnrel is 0 there)
+    "LCRelationCollections": ["RecoMCTruthLink"],
+    "LCRelationPrefixes": ["r2m"],
 }
-algList.append(JET_kt_LCTuple)
 
 TrueJets = MarlinProcessorWrapper("TrueJets")
 TrueJets.OutputLevel = INFO
@@ -80,6 +83,8 @@ TrueJets.Parameters = {
     "JetCollectionTaggingParameters": ["false"],
 }
 algList.append(TrueJets)
+# after TrueJets, which sets the MCParticle indices of the r2m branches
+algList.append(JET_kt_LCTuple)
 
 from Configurables import ApplicationMgr
 ApplicationMgr(TopAlg=algList,

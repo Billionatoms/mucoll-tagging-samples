@@ -294,6 +294,38 @@ LCIOWriter_light.Parameters = {
 
 Refit.Parameters["InputTrackCollectionName"] = [ TRK_FILTER ]
 
+# Truth links (MarlinReco RecoMCTruthLinker, configured as in the MuColl SoftCheck steering,
+# muonc-base-installation/SoftCheck/confile/Monitoring.xml). For every SiTracks_Refitted track it
+# follows the hits through the TrackerHit -> SimTrackerHit relations to the MCParticles that made
+# them: SiTracksMCTruthLink, weight = each particle's fraction of the track's hits. RecoMCTruthLink
+# links every SelectedPandoraPFO (the jet inputs; SoftCheck uses all PandoraPFOs) to its main
+# MCParticle (charged: the top hit owner of its track; neutral: the main contributor to the
+# cluster energy). Both are written to the reco file and RecoMCTruthLink
+# goes into the JET_kt ntuple (r2m branches). Nothing in the reconstruction reads them (LCFIPlus
+# names RecoMCTruthLink as MCPFORelation, but its PFOs are PFOfromTracks_cone), so tracks, PFOs,
+# jets and vertices are unchanged. On by default from 3 Dec 2026.
+TRK_MC_LINK = "SiTracksMCTruthLink"
+PFO_MC_LINK = "RecoMCTruthLink"
+MyRecoMCTruthLinker = MarlinProcessorWrapper("MyRecoMCTruthLinker")
+MyRecoMCTruthLinker.OutputLevel = INFO
+MyRecoMCTruthLinker.ProcessorType = "RecoMCTruthLinker"
+MyRecoMCTruthLinker.Parameters = {
+    "MCParticleCollection": [ MCP ],
+    "TrackCollection": [ TRK_REFIT ],
+    "TrackerHitsRelInputCollections": [ VXDB_r, VXDE_r, ITDB_r, ITDE_r, OTDB_r, OTDE_r ],
+    "SimTrackerHitCollections": [ VXDB_s, VXDE_s, ITDB_s, ITDE_s, OTDB_s, OTDE_s ],
+    "UseTrackerHitRelations": [ "true" ],
+    "ClusterCollection": [ CLUSTER ],
+    "SimCaloHitCollections": [ ECB_s, ECE_s, HCB_s, HCE_s, YDB_s, YDE_s ],
+    "SimCalorimeterHitRelationNames": [ CALO_r, MUON_r ],
+    "RecoParticleCollection": [ PFO_sel ],
+    "FullRecoRelation": [ "false" ],
+    "TrackMCTruthLinkName": [ TRK_MC_LINK ],
+    "RecoMCTruthLinkName": [ PFO_MC_LINK ],
+    "UsingParticleGun": [ "false" ],
+    # the other outputs (inverse links, cluster and calo-hit links, skimmed MCParticles) stay off (empty defaults)
+}
+
 # FilterTracks for jets
 
 FilterTrk_jets = MarlinProcessorWrapper("FilterTrk")
@@ -746,6 +778,7 @@ algList.append(Refit)
 # Calo
 algList.append(DDMarlinPandora_jets)
 algList.append(PFOSelection_jets)
+algList.append(MyRecoMCTruthLinker)
 
 # Jet
 algList.append(FastJetProcessor_kt)
@@ -765,8 +798,9 @@ algList.append(VertexFinder)
 algList.append(MyTrueMCintoRecoForJets)
 algList.append(MyFastGenJetProcessor)
 algList.append(MyJetAnalyzer)
-algList.append(JET_kt_LCTuple)
+# TrueJets first: it sets the MCParticle indices that JET_kt's r2m relation branches point to
 algList.append(TrueJets)
+algList.append(JET_kt_LCTuple)
 
 # Output
 algList.append(LCIOWriter_all)

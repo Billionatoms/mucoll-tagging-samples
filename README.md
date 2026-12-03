@@ -147,6 +147,32 @@ are unchanged, and the option can be combined with the others. The reasons for n
 
     batch/slurm/submit.sh tc_signal incl --range 0-39 --outer-pass --keep-truth
 
+**Truth links (always on, from 3 Dec 2026).** After the PFO selection, MarlinReco's `RecoMCTruthLinker`
+runs as in the MuColl SoftCheck steering (`muonc-base-installation/SoftCheck/confile/Monitoring.xml` in the
+image). It writes two persistent relations to the reco file, with or without `--keep-truth`:
+
+- `SiTracksMCTruthLink` (Track -> MCParticle) for every `SiTracks_Refitted` track: the hits are followed
+  through the digitiser relations to the `MCParticle`s that made them, one entry per contributing particle,
+  weight = its fraction of the track's hits.
+- `RecoMCTruthLink` (PFO -> MCParticle) for every `SelectedPandoraPFOs` entry (SoftCheck uses all
+  `PandoraPFOs`): charged PFOs get the top hit owner of their track (weight = its hit fraction), neutral PFOs
+  the main contributor to the cluster energy.
+
+The `JET_kt` ntuple stores `RecoMCTruthLink` with LCTuple's stock relation branches (prefix `r2m`): `r2mf` is
+the PFO's row in the `rc` block, `r2mt` the particle's index in the `MCParticle` collection (the order of the
+`TrueJets` MC block; it can exceed `nmcp` when the block is capped at 3,000), `r2mw` the weight. A jet
+daughter is found in the `rc` block by its four-momentum (`daughters_PX/PY/PZ/E` equal `rcmox/rcmoy/rcmoz/rcene`
+exactly; LCTuple's own daughter index `jrcidx` is only written together with the LCFIPlus tag branches, which
+these jets do not have). `TrueJets` now runs before `JET_kt`, because LCTuple sets the `MCParticle` indices in
+the instance that writes the MC block.
+
+Nothing in the reconstruction reads the relations (LCFIPlus names `RecoMCTruthLink` as `MCPFORelation`, but
+its PFOs are `PFOfromTracks_cone`). On 5 tc events every readable `JET_kt` and `TrueJets` branch (99 and 84)
+is identical to the reco without them, and the charged jet daughters (220) get the same particle and weight
+as a separate hit count. Reco made before this change has no relation, so `r2mnrel` is 0 (`ntuple_only.py`
+writes the branches when the relation is there). No LCTuple rebuild is needed: the processor comes with the
+image.
+
 Checks for the outputs (generator record truncation, stale values, file-to-file comparison) are in
 `validation/`, see `validation/README.md`.
 
