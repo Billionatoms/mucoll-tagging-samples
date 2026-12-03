@@ -14,6 +14,10 @@
 #     --nevt N          simulate only the first N events of the chunk (tests)
 #     --keep-sim        keep the sim file (moved to $OUT_ROOT/<sample dir>/sim)
 #     --force           redo even if the reco and ntuple already exist
+#     --outer-pass      reco with the outer CKF pass (run_job.sh --outer-pass);
+#                       outputs in reco_outer/ and ntuples_outer/
+#     --keep-truth      keep SimTrackerHits and seeds in the reco (run_job.sh
+#                       --keep-truth); outputs in reco[_outer]_truth/
 #
 # It runs the two existing steps unchanged:
 #   1. scripts/run_sim.sh            gen chunk -> sim file, checked event by event
@@ -21,9 +25,10 @@
 #   2. scripts/run_job.sh --mode reco  sim file -> reco slcio + ntuple, ntuple checked
 # with DATA_ROOT pointed at a per-chunk folder under $CHAIN_TMP, so the sim file
 # never lands in the sample's sim/ folder. The outputs go where run_job.sh always
-# puts them, $OUT_ROOT/<sample dir>/{reco,ntuples}/. The sim provenance (sim and
-# generator seeds, input file and checksum) is kept next to the reco file as
-# reco/sim_<q>_incl_NNNNN.json.
+# puts them, $OUT_ROOT/<sample dir>/{reco,ntuples}/ (or the reco_outer[_truth]/ and
+# ntuples_outer[_truth]/ folders with --outer-pass / --keep-truth, named as run_job.sh
+# names them). The sim provenance (sim and generator seeds, input file and checksum)
+# is kept next to the reco file as <reco folder>/sim_<q>_incl_NNNNN.json.
 #
 # The sim file is deleted only after the reco and ntuple are published. If the
 # reco fails, the sim file stays in $CHAIN_TMP and a rerun goes straight to the
@@ -38,19 +43,21 @@ set -euo pipefail
 MTS_TAG=chain
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 
-GEN_DIR_OPT=""; NEVT=""; KEEP_SIM=0; FORCE="${FORCE:-0}"; POS=()
+GEN_DIR_OPT=""; NEVT=""; KEEP_SIM=0; FORCE="${FORCE:-0}"; OUTER=0; KEEP_TRUTH=0; POS=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --gen-dir) GEN_DIR_OPT="$2"; shift 2 ;;
     --nevt) NEVT="$2"; shift 2 ;;
     --keep-sim) KEEP_SIM=1; shift ;;
     --force) FORCE=1; shift ;;
-    -h|--help) sed -n '2,36p' "$0"; exit 0 ;;
+    --outer-pass) OUTER=1; shift ;;
+    --keep-truth) KEEP_TRUTH=1; shift ;;
+    -h|--help) sed -n '2,41p' "$0"; exit 0 ;;
     -*) die "unknown option $1" ;;
     *) POS+=("$1"); shift ;;
   esac
 done
-[[ ${#POS[@]} -eq 2 ]] || die "usage: $0 <sample> <index> [--gen-dir DIR] [--nevt N] [--keep-sim] [--force]"
+[[ ${#POS[@]} -eq 2 ]] || die "usage: $0 <sample> <index> [--gen-dir DIR] [--nevt N] [--keep-sim] [--force] [--outer-pass] [--keep-truth]"
 SAMPLE="${POS[0]}"; INDEX="${POS[1]}"
 [[ "$INDEX" =~ ^[0-9]+$ ]] || die "index must be a number"
 [[ " ${GEN_SAMPLES[*]} " == *" $SAMPLE "* ]] || die "run_chain.sh is for the generated samples: ${GEN_SAMPLES[*]}"
@@ -64,9 +71,13 @@ mts_sample_dirs "$SAMPLE" "$GEN_BIN"
 Q="${SAMPLE%%_*}"
 IDX=$(( 10#$INDEX ))
 STEM="${Q}_${GEN_BIN}_$(printf '%05d' "$IDX")"
-OUT_RECO="$REAL_OUT_ROOT/$SAMPLE_DIR/reco/reco_${STEM}.slcio"
-OUT_TUPLE="$REAL_OUT_ROOT/$SAMPLE_DIR/ntuples/tuples_${STEM}.root"
-OUT_SIMJSON="$REAL_OUT_ROOT/$SAMPLE_DIR/reco/sim_${STEM}.json"
+# Output folders as run_job.sh names them (its suffix order: _outer, then _truth).
+SUFFIX=""
+[[ "$OUTER" == 1 ]] && SUFFIX+="_outer"
+[[ "$KEEP_TRUTH" == 1 ]] && SUFFIX+="_truth"
+OUT_RECO="$REAL_OUT_ROOT/$SAMPLE_DIR/${RECO_SUBDIR}${SUFFIX}/reco_${STEM}.slcio"
+OUT_TUPLE="$REAL_OUT_ROOT/$SAMPLE_DIR/${TUPLE_SUBDIR}${SUFFIX}/tuples_${STEM}.root"
+OUT_SIMJSON="$REAL_OUT_ROOT/$SAMPLE_DIR/${RECO_SUBDIR}${SUFFIX}/sim_${STEM}.json"
 
 echo "========================================================================"
 info "site $MTS_SITE | $SAMPLE chunk $IDX | host $(hostname)"
@@ -116,6 +127,8 @@ fi
 
 # --- 2. reco + ntuple, published straight to the real output root --------------------
 JOB_ARGS=("$SAMPLE" "$GEN_BIN" "$IDX" --mode reco --nevt -1); [[ "$FORCE" == 1 ]] && JOB_ARGS+=(--force)
+[[ "$OUTER" == 1 ]] && JOB_ARGS+=(--outer-pass)
+[[ "$KEEP_TRUTH" == 1 ]] && JOB_ARGS+=(--keep-truth)
 DATA_ROOT="$TMP" OUT_ROOT="$REAL_OUT_ROOT" RECO_ROOT="$REAL_OUT_ROOT" BINDS="$BINDS_USE" \
   "$MTS_REPO/scripts/run_job.sh" "${JOB_ARGS[@]}"
 mts_exists "$OUT_RECO" && mts_exists "$OUT_TUPLE" \

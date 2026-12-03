@@ -178,6 +178,15 @@ runs. Each task asks for 4 CPU, 16 GB and 8 h; time a few chunks before submitti
 `config/site.local.env` sets `DATA_ROOT`, `GEN_ROOT`, `OUT_ROOT` or `BINDS`, write it as
 `VAR="${VAR:-...}"` so the chain can point them elsewhere.
 
+`--outer-pass` and `--keep-truth` (on `run_chain.sh` and `submit_chain.sh`) are passed to the reco
+step and choose the output folders the way `run_job.sh` does: `reco_outer/` and `ntuples_outer/`,
+`reco[_outer]_truth/`, with the sim provenance json next to the reco file. The skip check looks in
+those folders too, so a chain chunk never lands in, or is skipped because of, the nominal `reco/`.
+The chain always simulates its chunk; for files whose sim already exists use
+`batch/slurm/submit.sh ... --outer-pass` instead:
+
+    batch/slurm/submit_chain.sh qq_schannel --range 1200-1239 --outer-pass --dry-run
+
 ## Licence
 
 GPL-3.0, matching LCTuple.

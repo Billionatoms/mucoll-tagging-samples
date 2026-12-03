@@ -12,6 +12,10 @@
 #     --gen-dir DIR          read the generator files from DIR (default: the site's
 #                            GEN_ROOT/<sample dir>/gen)
 #     --keep-sim             also keep the sim files
+#     --outer-pass           reco with the outer CKF pass (run_job.sh --outer-pass);
+#                            outputs in reco_outer/ and ntuples_outer/
+#     --keep-truth           keep SimTrackerHits and seeds in the reco;
+#                            outputs in reco[_outer]_truth/
 #     --max-running N        array concurrency limit (default 100)
 #     --site S               site config (default artemis)
 #     --dry-run              print the sbatch command only
@@ -35,21 +39,23 @@ set -euo pipefail
 MTS_TAG=slurm
 source "$(dirname "${BASH_SOURCE[0]}")/../../scripts/common.sh"
 
-RANGE=""; GEN_DIR=""; KEEP_SIM=0; MAXRUN=100; SITE=artemis; DRY=0; POS=()
+RANGE=""; GEN_DIR=""; KEEP_SIM=0; OUTER=0; KEEP_TRUTH=0; MAXRUN=100; SITE=artemis; DRY=0; POS=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --range) RANGE="$2"; shift 2 ;;
     --gen-dir) GEN_DIR="$2"; shift 2 ;;
     --keep-sim) KEEP_SIM=1; shift ;;
+    --outer-pass) OUTER=1; shift ;;
+    --keep-truth) KEEP_TRUTH=1; shift ;;
     --max-running) MAXRUN="$2"; shift 2 ;;
     --site) SITE="$2"; shift 2 ;;
     --dry-run) DRY=1; shift ;;
-    -h|--help) sed -n '2,33p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,37p' "$0"; exit 0 ;;
     -*) die "unknown option $1" ;;
     *) POS+=("$1"); shift ;;
   esac
 done
-[[ ${#POS[@]} -eq 1 ]] || die "usage: $0 <sample> --range A-B [--gen-dir DIR] [--keep-sim] [--max-running N] [--dry-run]"
+[[ ${#POS[@]} -eq 1 ]] || die "usage: $0 <sample> --range A-B [--gen-dir DIR] [--keep-sim] [--outer-pass] [--keep-truth] [--max-running N] [--dry-run]"
 SAMPLE="${POS[0]}"
 [[ "$RANGE" =~ ^[0-9]+-[0-9]+$ ]] || die "--range A-B is required"
 [[ -n "${SLURM_JOB_ID:-}" ]] && die "do not run the submitter inside a Slurm job"
@@ -76,11 +82,12 @@ CHAIN_TMP="${CHAIN_TMP:-$DATA_ROOT/_chain_tmp}"
 mkdir -p "$SCRATCH_ROOT" "$CHAIN_TMP"
 
 LOGDIR="$MTS_REPO/logs/slurm"; mkdir -p "$LOGDIR"
-cmd=(sbatch --job-name="mts_chain_${SAMPLE}" --array="${RANGE}%${MAXRUN}"
+TAG="$([[ "$OUTER" == 1 ]] && echo _outer)$([[ "$KEEP_TRUTH" == 1 ]] && echo _truth)"
+cmd=(sbatch --job-name="mts_chain_${SAMPLE}${TAG}" --array="${RANGE}%${MAXRUN}"
      --nodes=1 --ntasks=1 --time=08:00:00 --cpus-per-task=4 --mem=16G
-     --output="$LOGDIR/chain_${SAMPLE}_%A_%a.out" --error="$LOGDIR/chain_${SAMPLE}_%A_%a.err"
-     --export="ALL,MTS_REPO_DIR=$MTS_REPO,MTS_SITE=$SITE,MTS_SAMPLE=$SAMPLE,MTS_GEN_DIR=$GEN_DIR,MTS_KEEP_SIM=$KEEP_SIM,SCRATCH_ROOT=$SCRATCH_ROOT,CHAIN_TMP=$CHAIN_TMP"
+     --output="$LOGDIR/chain_${SAMPLE}${TAG}_%A_%a.out" --error="$LOGDIR/chain_${SAMPLE}${TAG}_%A_%a.err"
+     --export="ALL,MTS_REPO_DIR=$MTS_REPO,MTS_SITE=$SITE,MTS_SAMPLE=$SAMPLE,MTS_GEN_DIR=$GEN_DIR,MTS_KEEP_SIM=$KEEP_SIM,MTS_OUTER_PASS=$OUTER,MTS_KEEP_TRUTH=$KEEP_TRUTH,SCRATCH_ROOT=$SCRATCH_ROOT,CHAIN_TMP=$CHAIN_TMP"
      ${SBATCH_EXTRA:-} "$MTS_REPO/batch/slurm/chain_job.sh")
 info "sample $SAMPLE, chunks $RANGE, generator files from $GDIR"
-info "outputs under $OUT_ROOT/$SAMPLE_DIR/{reco,ntuples}; scratch $SCRATCH_ROOT; sim between steps in $CHAIN_TMP"
+info "outputs under $OUT_ROOT/$SAMPLE_DIR/{${RECO_SUBDIR},${TUPLE_SUBDIR}}${TAG}; scratch $SCRATCH_ROOT; sim between steps in $CHAIN_TMP"
 if [[ "$DRY" == 1 ]]; then echo "${cmd[*]}"; else "${cmd[@]}"; fi
