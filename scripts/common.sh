@@ -53,6 +53,8 @@ mts_load_site() {
   : "${IMAGE:?IMAGE not set by site config}" "${DATA_ROOT:?}" "${OUT_ROOT:?}" "${RECO_ROOT:?}"
   NTUPLE_SUBDIR="${NTUPLE_SUBDIR:-ntuple}"
   OVERLAY="${OVERLAY:-none}"
+  BIB_SIM_DIR="${BIB_SIM_DIR:-}"     # full overlay: mum_0-5, mup_0-5, iPairs .slcio
+  BIB_TRIM_DIR="${BIB_TRIM_DIR:-}"   # trimmed overlay: BIB_10T_MuSICV2_Trim*.slcio
   XRDCP="${XRDCP:-xrdcp}"
   XRDFS="${XRDFS:-xrdfs}"
 }
@@ -65,13 +67,18 @@ mts_container_bin() {
 }
 
 # Bind list: the repo, every existing path in $BINDS, plus any extra paths given.
+# An extra path may be "host:container" to mount a host folder at another path
+# inside the container (the full BIB overlay expects /MuSIC10TeV/BIB_SIM).
 mts_bind_args() {
-  local p seen=" " out=()
+  local p dst seen=" " out=()
   for p in "$MTS_REPO" $BINDS "$@"; do
+    dst=""
+    if [[ "$p" == *:* ]]; then dst="${p#*:}"; p="${p%%:*}"; fi
     [[ -e "$p" ]] || continue
     p="$(cd "$p" 2>/dev/null && pwd -P || echo "$p")"
-    [[ "$seen" == *" $p "* ]] && continue
-    seen+="$p "; out+=(-B "$p:$p")
+    dst="${dst:-$p}"
+    [[ "$seen" == *" $p:$dst "* ]] && continue
+    seen+="$p:$dst "; out+=(-B "$p:$dst")
   done
   printf '%s\n' "${out[@]}"
 }

@@ -147,6 +147,32 @@ are unchanged, and the option can be combined with the others. The reasons for n
 
     batch/slurm/submit.sh tc_signal incl --range 0-39 --outer-pass --keep-truth
 
+**BIB overlay (`--overlay full|trimmed`, 5 Dec 2026).** By default the reco runs without beam-induced
+background (`OVERLAY=none`). `run_job.sh` and `batch/slurm/submit.sh` take `--overlay` with the two BIB
+sets of the MuSIC_v2 production, both copied from `/eos/experiment/muoncollider/data/EUS/`:
+
+- `full` (`OverlayBIB`): `sim_MusicV2/`, i.e. `mum_0`–`5`, `mup_0`–`5` (1,111 events each) and
+  `iPairs` (1 event), 73 GB. The steering reads it from `/MuSIC10TeV/BIB_SIM/`, so the job mounts
+  `$BIB_SIM_DIR` there.
+- `trimmed` (`OverlayTrimmed`, the steering's own default): `trim_MusicV2/`, i.e. `TrimMinus_00/01`,
+  `TrimPlus_00/01` and `TrimiPairs` (one pre-merged, time-trimmed event each). The steering reads them from
+  the relative path `BIB_TRIM/`, so the job links `$BIB_TRIM_DIR` into its work directory under that name.
+  The files carry the detector name `MuColl_v1_10TeV_vxd`, but their hits sit on the MuSIC_v2 layer radii
+  (vertex 30–102 mm, inner tracker 164–557 mm, outer tracker 817–1493 mm, checked on `TrimMinus_00`
+  against `mum_0` on 5 Dec 2026), so the name is a leftover of the trimming job.
+
+The folders are `BIB_SIM_DIR` and `BIB_TRIM_DIR` in the site config (set for Artemis). Each signal event
+takes every BIB event of the set (`NumberBackground` 13,333 or 5), and `AllowReusingBackgroundFiles` is
+false, so `OverlayTimingGeneric` stops the run after the first signal event. Jobs with an overlay therefore
+process one event (`--nevt 1`; the submitter sets it), one job per file. Outputs go to `reco[...]_bib/`
+(full) or `reco[...]_bibtrim/` (trimmed), after `_outer` and before `_truth`; the provenance records
+`overlay` and `bib_dir`. The submitter asks for 2 days, 4 CPUs and 128 GB per job, a first guess for the
+pilot rather than a measurement. Pass `SBATCH_EXTRA="--mem=64G"` to change it, and check the peak with
+`sacct -j <job> -o JobID,MaxRSS,Elapsed`. Nominal and outer pass, 5 tc events with the full BIB:
+
+    batch/slurm/submit.sh tc_signal incl --range 0-4 --overlay full --keep-truth
+    batch/slurm/submit.sh tc_signal incl --range 0-4 --overlay full --keep-truth --outer-pass
+
 **Truth links (always on, from 3 Dec 2026).** After the PFO selection, MarlinReco's `RecoMCTruthLinker`
 runs as in the MuColl SoftCheck steering (`muonc-base-installation/SoftCheck/confile/Monitoring.xml` in the
 image). It writes two persistent relations to the reco file, with or without `--keep-truth`:
