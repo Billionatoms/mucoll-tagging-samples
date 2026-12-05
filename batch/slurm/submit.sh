@@ -25,16 +25,17 @@
 #     --overlay full|trimmed reco: BIB overlay (see run_job.sh). One signal event per
 #                            job, so --nevt defaults to 1 here; outputs in
 #                            reco[...]_bib[_truth]/ or reco[...]_bibtrim[_truth]/.
-#                            Resources: 2 days, 4 CPU, 128 GB (pilot sizing, not
-#                            measured; check MaxRSS with sacct and lower it).
+#                            Resources: partition long (general stops at 8 h),
+#                            2 days, 4 CPU, 128 GB (pilot sizing, not measured;
+#                            check MaxRSS with sacct and lower it).
 #     --site S               site config (default artemis)
 #     --dry-run              print the sbatch commands only
 #   Extra sbatch options can be passed in SBATCH_EXTRA, e.g.
 #     SBATCH_EXTRA="--partition=long --account=epp" batch/slurm/submit.sh all all
 #
 # Logs: logs/slurm/<mode>_<sample>_<mass>_<jobid>_<task>.{out,err}
-# Resources per mode are set below (reco: 4 h, 4 CPU, 8 GB; reco with BIB: 2 days,
-# 4 CPU, 128 GB; ntuple: 30 min,
+# Resources per mode are set below (reco: 4 h, 4 CPU, 8 GB; reco with BIB: partition
+# long, 2 days, 4 CPU, 128 GB; ntuple: 30 min,
 # 1 CPU, 4 GB -- 25 events take about 10 s in ntuple mode).
 # ---------------------------------------------------------------------------
 set -euo pipefail
@@ -57,7 +58,7 @@ while [[ $# -gt 0 ]]; do
     --overlay) OVERLAY_OPT="$2"; shift 2 ;;
     --site) SITE="$2"; shift 2 ;;
     --dry-run) DRY=1; shift ;;
-    -h|--help) sed -n '2,38p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,39p' "$0"; exit 0 ;;
     -*) die "unknown option $1" ;;
     *) POS+=("$1"); shift ;;
   esac
@@ -83,7 +84,7 @@ if [[ -n "$OVERLAY_OPT" && "$OVERLAY_OPT" != none ]]; then
 fi
 
 if [[ "$MODE" == reco && -n "$OVERLAY_OPT" && "$OVERLAY_OPT" != none ]]; then
-                               RES=(--time=2-00:00:00 --cpus-per-task=4 --mem=128G)
+                               RES=(--partition=long --time=2-00:00:00 --cpus-per-task=4 --mem=128G)
 elif [[ "$MODE" == reco ]]; then RES=(--time=04:00:00 --cpus-per-task=4 --mem=8G)
 else                           RES=(--time=00:30:00 --cpus-per-task=1 --mem=4G); fi
 

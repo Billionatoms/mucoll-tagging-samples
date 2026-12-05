@@ -166,7 +166,7 @@ takes every BIB event of the set (`NumberBackground` 13,333 or 5), and `AllowReu
 false, so `OverlayTimingGeneric` stops the run after the first signal event. Jobs with an overlay therefore
 process one event (`--nevt 1`; the submitter sets it), one job per file. Outputs go to `reco[...]_bib/`
 (full) or `reco[...]_bibtrim/` (trimmed), after `_outer` and before `_truth`; the provenance records
-`overlay` and `bib_dir`. The submitter asks for 2 days, 4 CPUs and 128 GB per job, a first guess for the
+`overlay` and `bib_dir`. The submitter asks for the `long` partition (Artemis's default `general` stops jobs at 8 h), 2 days, 4 CPUs and 128 GB per job, a first guess for the
 pilot rather than a measurement. Pass `SBATCH_EXTRA="--mem=64G"` to change it, and check the peak with
 `sacct -j <job> -o JobID,MaxRSS,Elapsed`. Nominal and outer pass, 5 tc events with the full BIB:
 
